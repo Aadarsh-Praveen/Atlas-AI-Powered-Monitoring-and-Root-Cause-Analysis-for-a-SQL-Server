@@ -40,6 +40,7 @@ class EvalSettings:
     store_url: str | None            # the Atlas store, to read results (read-only queries)
     runs_dir: Path                   # where run records go (incidents/eval/runs/<date>/)
     dashboard_url: str = "http://localhost:3002"   # the report links each run to its incident page here
+    prod_dashboard_url: str = ""                   # the same for production runs (`record`); empty: no links
 
 
 def _decimal(name: str, default: str, env) -> Decimal:
@@ -84,4 +85,5 @@ def load(environ=None, load_files: bool = True) -> EvalSettings:
         runs_dir=Path(setting("ATLAS_EVAL_RUNS_DIR", default=str(EVAL_DIR / "runs"), environ=env)),
         dashboard_url=(setting("ATLAS_EVAL_DASHBOARD_URL", default="http://localhost:3002", environ=env)
                        or "").rstrip("/"),
+        prod_dashboard_url=(setting("ATLAS_EVAL_PROD_DASHBOARD_URL", default="", environ=env) or "").rstrip("/"),
     )

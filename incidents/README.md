@@ -152,3 +152,11 @@ For each, note the start time, when the email arrived, what the dashboards showe
 ground-truth files (`-start.json`, `-end.json`) exist in the container. Record it in
 **`game-days.md`** (here, outside `knowledge/`: what was injected when is part of the answer key).
 Atlas's own test runs against injected incidents, and their verdicts, go in **`atlas-test-runs.md`** (here too, for the same reason).
+
+## Evaluation (Phase 9)
+
+`eval/` runs these incidents through Atlas under controlled conditions and scores every diagnosis
+automatically against the structured keys in `scenarios/answer_keys.yml`: pilot, core set,
+comparisons (team vs `--single`, notes on vs off), controls, your reviews, the report. The procedure:
+**`eval/README.md`**. The production subset runs in the same session as a game day
+(`game-day-procedure.md`).

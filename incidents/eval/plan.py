@@ -90,9 +90,11 @@ def estimate(runs: list[PlannedRun], averages: dict, caps: dict) -> Estimate:
     return Estimate(expected, worst, basis, per_run)
 
 
-def check_budget(est: Estimate, budget: Decimal) -> None:
-    if est.expected > budget:
-        raise OverBudget(f"Estimated ${est.expected:.2f} is over the evaluation budget ${budget:.2f} "
+def check_budget(est: Estimate, budget: Decimal, already: Decimal = Decimal("0")) -> None:
+    """already: what the evaluation folder being continued has spent (earlier `run --sets ...` commands)."""
+    if already + est.expected > budget:
+        spent = f"${already:.2f} already spent + " if already else ""
+        raise OverBudget(f"{spent}estimated ${est.expected:.2f} is over the evaluation budget ${budget:.2f} "
                          "(ATLAS_EVAL_BUDGET_USD). Run the pilot first, or a smaller plan.")
 
 

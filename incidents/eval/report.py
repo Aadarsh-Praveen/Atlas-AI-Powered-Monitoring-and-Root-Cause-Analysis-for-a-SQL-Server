@@ -1,7 +1,9 @@
 """The report (Phase 9, A6): scored runs -> incidents/eval/results/<date>.md, and the public summary.
 
 Input: one or more run folders (the runner's records + the scorer's scores.json). The owner's latest
-reviews are re-applied here, so a verdict recorded after `score` still counts.
+reviews are re-applied here, so a verdict recorded after `score` still counts. Everything comes from
+the folders, never from the store: local runs (the store's dev branch) and production runs (`record`,
+the production branch) can be reported together, although their investigation ids may overlap.
 
 The report answers the four questions of the phase:
   1. Accuracy        team, notes on: right (2) / partial (1) / wrong (0), evidence, fix, calibration
@@ -12,7 +14,8 @@ with costs, durations, tool calls and run counts everywhere. A group with fewer 
 is labelled as a small sample: a difference there is a hint, not a finding.
 
 The PUBLIC summary has only the headline numbers and the examples the owner chooses (by investigation
-id): Atlas's own words, its scores and costs. Never answer keys, patterns or key objects.
+id; an id in two folders shows both): Atlas's own words, its scores and costs. Never answer keys,
+patterns or key objects.
 """
 
 from __future__ import annotations
@@ -26,6 +29,7 @@ from statistics import mean
 
 from incidents.eval import scorer
 from incidents.eval.catalog import EVAL_DIR
+from incidents.eval.runner import RECORD_GLOB
 
 RESULTS_DIR = EVAL_DIR / "results"
 SMALL_SAMPLE = 10
@@ -49,6 +53,7 @@ class Row:
     duration_s: int | None = None
     tool_calls: int | None = None
     incident_id: int | None = None
+    environment: str = "local"          # local | production
 
     @property
     def is_control(self) -> bool:
@@ -88,28 +93,24 @@ def _rescore(data: dict, reviews: dict) -> scorer.Score:
     return scorer.apply_review(s, reviews)
 
 
-def load_rows(folders: list[Path], reviews: dict, store=None) -> list[Row]:
-    """Every scored run in the folders. store (optional): adds tool calls and the incident (for links)."""
+def load_rows(folders: list[Path], reviews: dict) -> list[Row]:
+    """Every scored run in the folders, with its record's duration, tool calls, incident and environment."""
     rows = []
     for folder in folders:
         scores_file = folder / "scores.json"
         if not scores_file.exists():
             raise ReportError(f"{folder}: no scores.json. Run `python -m incidents.eval score {folder}` first.")
         records = {}
-        for path in sorted(folder.glob("[0-9][0-9][0-9]-*.json")):
+        for path in sorted(folder.glob(RECORD_GLOB)):
             record = json.loads(path.read_text(encoding="utf-8"))
             if record.get("outcome") in SCORED_OUTCOMES:
                 records[record["run"]["run_id"]] = record           # run ids are unique within a plan
         for data in json.loads(scores_file.read_text(encoding="utf-8")):
             record = records.get(data["run_id"], {})
-            row = Row(_rescore(data, reviews), folder.name,
-                      _seconds(record.get("atlas_started_at"), record.get("atlas_finished_at")),
-                      incident_id=record.get("incident_id"))
-            if store is not None and row.score.investigation_id:
-                stored = store.investigation(row.score.investigation_id) or {}
-                row.tool_calls = stored.get("tool_calls")
-                row.incident_id = row.incident_id or stored.get("incident_id")
-            rows.append(row)
+            rows.append(Row(_rescore(data, reviews), folder.name,
+                            _seconds(record.get("atlas_started_at"), record.get("atlas_finished_at")),
+                            record.get("tool_calls"), record.get("incident_id"),
+                            record.get("environment") or "local"))
     return rows
 
 
@@ -195,9 +196,11 @@ def _control_table(groups: list[Group]) -> list[str]:
     return lines
 
 
-def _link(row: Row, dashboard_url: str) -> str:
-    if row.incident_id:
-        return f"[{row.score.investigation_id}]({dashboard_url}/incidents/{row.incident_id})"
+def _link(row: Row, urls: dict) -> str:
+    """The investigation id, linked to its incident in the dashboard of the run's environment."""
+    url = urls.get(row.environment)
+    if row.incident_id and url:
+        return f"[{row.score.investigation_id}]({url}/incidents/{row.incident_id})"
     return _cell(row.score.investigation_id)
 
 
@@ -233,7 +236,8 @@ def _reason(row: Row) -> str:
 # ---------------------------------------------------------------------------
 # The two documents
 # ---------------------------------------------------------------------------
-def render_report(rows: list[Row], today: str, dashboard_url: str) -> str:
+def render_report(rows: list[Row], today: str, dashboard_url: str, prod_dashboard_url: str = "") -> str:
+    urls = {"local": dashboard_url, "production": prod_dashboard_url}
     incident_groups = [incident_group(rows, m, n) for m, n in GROUPS]
     control_groups = [control_group(rows, m) for m in ("team", "single")]
     waiting = scorer.flagged([r.score for r in rows])
@@ -267,16 +271,16 @@ def render_report(rows: list[Row], today: str, dashboard_url: str) -> str:
     out += ["", f"Groups under {SMALL_SAMPLE} runs are small samples: read differences as hints, not findings.", "",
             "## 4. False alarms (controls: nothing injected)", "", *_control_table(control_groups), "",
             "## Every run", "",
-            "| Run | Folder | Mode | Notes | Input | Root cause | Evidence | Fix | Confidence | Calibration | "
+            "| Run | Folder | Where | Mode | Notes | Input | Root cause | Evidence | Fix | Confidence | Calibration | "
             "Control | Auditor | Cost | Duration | Tool calls | Investigation |",
-            "|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|"]
+            "|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|"]
     for r in rows:
         s = r.score
-        out.append(f"| {_cell(s.run_id)} | {_cell(r.folder)} | {s.mode} | {'on' if s.notes else 'off'} | "
+        out.append(f"| {_cell(s.run_id)} | {_cell(r.folder)} | {r.environment} | {s.mode} | {'on' if s.notes else 'off'} | "
                    f"{_cell(s.set)} | {_root(r)} | {_cell(s.evidence)} | {_cell(s.fix)} | {_cell(s.confidence)} | "
                    f"{_num(s.calibration, 2)} | {_cell(s.final.get('control'))} | {_auditor(r)} | "
                    f"{_money(Decimal(s.cost_usd)) if s.cost_usd not in (None, 'None') else '–'} | "
-                   f"{_num(r.duration_s, 0, ' s')} | {_cell(r.tool_calls)} | {_link(r, dashboard_url)} |")
+                   f"{_num(r.duration_s, 0, ' s')} | {_cell(r.tool_calls)} | {_link(r, urls)} |")
 
     failures = [r for r in rows if (not r.is_control and (r.score.final.get("root_cause") or 0) < 2)
                 or (r.is_control and r.score.final.get("control") == 0)]
@@ -298,8 +302,8 @@ def render_report(rows: list[Row], today: str, dashboard_url: str) -> str:
     return "\n".join(out) + "\n"
 
 
-def render_summary(rows: list[Row], today: str, examples: dict[int, dict]) -> str:
-    """The public summary. examples: investigation id -> the stored diagnosis (StoreReader.diagnosis)."""
+def render_summary(rows: list[Row], today: str, examples: list[int]) -> str:
+    """The public summary. examples: the investigation ids the owner chose; their text comes from the scores."""
     accuracy = incident_group(rows, "team", True)
     single = incident_group(rows, "single", True)
     off = incident_group(rows, "team", False)
@@ -318,28 +322,27 @@ def render_summary(rows: list[Row], today: str, examples: dict[int, dict]) -> st
            line(accuracy), line(single), line(off),
            f"- **False alarms:** with nothing wrong, Atlas invented a cause in **{alarms} of {checked}** runs.",
            f"- **Total model spend:** {_money(total_cost(rows))} for {len(rows)} runs.", ""]
-    by_id = {r.score.investigation_id: r for r in rows}
-    chosen = [i for i in examples if i in by_id]
+    chosen = [r for i in examples for r in rows if r.score.investigation_id == i]
     if chosen:
         out += ["## Examples", ""]
-        for investigation_id in chosen:
-            row, d = by_id[investigation_id], (examples[investigation_id] or {}).get("diagnosis") or {}
+        for row in chosen:
             title = row.score.scenario or "control (nothing injected)"
-            out += [f"### {title}: {row.score.mode} mode", "",
-                    f"> {_cell(d.get('root_cause') or d.get('summary') or 'No cause named.')}", "",
-                    f"Confidence {d.get('confidence') or '–'} · root-cause score "
+            where = " (production)" if row.environment == "production" else ""
+            out += [f"### {title}: {row.score.mode} mode{where}", "",
+                    f"> {_cell(row.score.diagnosis_text or 'No cause named.')}", "",
+                    f"Confidence {row.score.confidence or '–'} · root-cause score "
                     f"{_cell(row.score.final.get('root_cause') if not row.is_control else row.score.final.get('control'))} · "
                     f"{_money(Decimal(row.score.cost_usd)) if row.score.cost_usd not in (None, 'None') else '–'} · "
                     f"{_num(row.duration_s, 0, ' s')}", ""]
     return "\n".join(out)
 
 
-def write(rows: list[Row], today: str, dashboard_url: str, examples: dict[int, dict],
-          out_dir: Path = RESULTS_DIR) -> tuple[Path, Path]:
+def write(rows: list[Row], today: str, dashboard_url: str, examples: list[int],
+          out_dir: Path = RESULTS_DIR, prod_dashboard_url: str = "") -> tuple[Path, Path]:
     if not rows:
         raise ReportError("No scored runs in those folders.")
     out_dir.mkdir(parents=True, exist_ok=True)
     report, summary = out_dir / f"{today}.md", out_dir / f"{today}-summary.md"
-    report.write_text(render_report(rows, today, dashboard_url), encoding="utf-8")
+    report.write_text(render_report(rows, today, dashboard_url, prod_dashboard_url), encoding="utf-8")
     summary.write_text(render_summary(rows, today, examples), encoding="utf-8")
     return report, summary

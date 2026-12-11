@@ -10,6 +10,9 @@ never by hand.
 
 The incidents, their tooling, and their safety rules: `README.md` (this folder).
 
+**With the Phase 9 production subset:** the same procedure, plus memory off for the session and each
+investigation id noted in `atlas-test-runs.md` (`eval/README.md`, "The production subset").
+
 ### Before
 
 - [ ] A weekday, **between 13:30 and 22:30 UTC** (the injector refuses outside that window).

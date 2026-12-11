@@ -13,8 +13,9 @@ Per run:
 
 Flags (for the owner's review; the automatic score stands until then):
   no_category, several_categories, says_no_fault_but_names_a_cause, no_diagnosis, ground_truth_mismatch.
-A review (incidents/eval/reviews.yml, by investigation id) overrides root_cause / control; `final` holds
-what the report uses.
+A review (incidents/eval/reviews.yml, by investigation id; "production:<id>" for a recorded production
+run, since the two store branches' ids overlap) overrides root_cause / control; `final` holds what the
+report uses.
 """
 
 from __future__ import annotations
@@ -59,6 +60,7 @@ class Score:
     flags: list = field(default_factory=list)
     review: dict | None = None
     final: dict = field(default_factory=dict)       # root_cause / control after review
+    diagnosis_text: str | None = None                # Atlas's root_cause (or summary): the public summary quotes it
 
 
 def _matches(patterns, text: str) -> bool:
@@ -96,6 +98,7 @@ def score_run(record: dict, stored: dict | None, tool_map: dict, keys: Keys,
         return s
 
     root_text = d.get("root_cause") or ""
+    s.diagnosis_text = d.get("root_cause") or d.get("summary") or None
     s.categories_matched = categories_in(keys, root_text)
 
     if not run["scenario"]:                                           # a control
@@ -139,15 +142,21 @@ def score_run(record: dict, stored: dict | None, tool_map: dict, keys: Keys,
 # ---------------------------------------------------------------------------
 # The owner's reviews
 # ---------------------------------------------------------------------------
-def load_reviews(path: Path = REVIEWS_FILE) -> dict[int, dict]:
+def review_key(investigation_id, production: bool = False):
+    """Local runs by id; production runs as "production:<id>" (the production branch's ids overlap the dev branch's)."""
+    return f"production:{int(investigation_id)}" if production else int(investigation_id)
+
+
+def load_reviews(path: Path = REVIEWS_FILE) -> dict:
     if not path.exists():
         return {}
     data = yaml.safe_load(path.read_text(encoding="utf-8")) or {}
-    return {int(k): v for k, v in data.items()}
+    return {(int(k) if str(k).isdigit() else str(k)): v for k, v in data.items()}
 
 
 def record_review(investigation_id: int, *, root_cause: int | None = None, control: int | None = None,
-                  note: str = "", reviewed_by: str = "owner", path: Path = REVIEWS_FILE, today=None) -> dict:
+                  note: str = "", reviewed_by: str = "owner", path: Path = REVIEWS_FILE, today=None,
+                  production: bool = False) -> dict:
     if root_cause is not None and root_cause not in (0, 1, 2):
         raise ValueError("root_cause must be 0, 1 or 2")
     if control is not None and control not in (0, 1):
@@ -157,16 +166,18 @@ def record_review(investigation_id: int, *, root_cause: int | None = None, contr
     reviews = load_reviews(path)
     verdict = {k: v for k, v in {"root_cause": root_cause, "control": control}.items() if v is not None}
     verdict.update(note=note, reviewed_by=reviewed_by, reviewed_at=str(today or date.today()))
-    reviews[int(investigation_id)] = verdict
+    reviews[review_key(investigation_id, production)] = verdict
     header = ("# incidents/eval/reviews.yml: the owner's verdicts on flagged runs (Phase 9, A5), by investigation id.\n"
               "# They override the automatic root_cause / control score; both stay in the scores.\n")
-    path.write_text(header + yaml.safe_dump(dict(sorted(reviews.items())), sort_keys=False, allow_unicode=True),
+    ordered = dict(sorted(reviews.items(), key=lambda item: str(item[0])))
+    path.write_text(header + yaml.safe_dump(ordered, sort_keys=False, allow_unicode=True),
                     encoding="utf-8")
     return verdict
 
 
 def apply_review(score: Score, reviews: dict[int, dict]) -> Score:
-    review = reviews.get(score.investigation_id) if score.investigation_id else None
+    key = review_key(score.investigation_id, score.set == "production") if score.investigation_id else None
+    review = reviews.get(key) if key is not None else None
     if review:
         score.review = review
         for key in ("root_cause", "control"):

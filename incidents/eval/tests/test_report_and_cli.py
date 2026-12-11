@@ -60,7 +60,8 @@ def folder(tmp_path):
     runs = tmp_path / "runs" / "2026-12-12" / "140000-full"
     runs.mkdir(parents=True)
     for index, (inv, (run, _, cost, seconds)) in enumerate(RUNS.items(), start=1):
-        record = {"run": run, "investigation_id": inv, "cost_usd": cost, "outcome": "done",
+        record = {"run": run, "investigation_id": inv, "cost_usd": cost, "outcome": "done", "tool_calls": 7,
+                  "incident_id": inv + 100,
                   "atlas_started_at": "2026-12-12T14:00:00+00:00",
                   "atlas_finished_at": f"2026-12-12T14:{seconds // 60:02d}:{seconds % 60:02d}+00:00"}
         (runs / f"{index:03d}-{run['run_id']}.json").write_text(json.dumps(record))
@@ -79,17 +80,17 @@ def isolated(tmp_path, monkeypatch):
 
 
 def rows(folder, reviews=None):
-    return report.load_rows([folder], reviews or {}, FakeStore())
+    return report.load_rows([folder], reviews or {})
 
 
 # ---------------------------------------------------------------------------
 # The report
 # ---------------------------------------------------------------------------
-def test_rows_join_scores_with_records_and_the_store(folder):
+def test_rows_join_scores_with_their_records(folder):
     loaded = rows(folder)
     assert [r.score.investigation_id for r in loaded] == [11, 12, 13, 14, 15]     # the stopped run isn't there
     first = loaded[0]
-    assert (first.duration_s, first.tool_calls, first.incident_id) == (300, 7, 111)
+    assert (first.duration_s, first.tool_calls, first.incident_id, first.environment) == (300, 7, 111, "local")
 
 
 def test_a_folder_without_scores_is_refused(tmp_path):
@@ -135,7 +136,7 @@ def test_a_review_recorded_after_scoring_counts_and_is_marked(folder):
 
 
 def test_the_public_summary_has_headlines_and_only_the_chosen_examples(folder):
-    text = report.render_summary(rows(folder), "2026-12-12", {11: FakeStore().diagnosis(11)})
+    text = report.render_summary(rows(folder), "2026-12-12", [11])
     assert "right root cause in **100%** of 1 runs (small sample)" in text
     assert "invented a cause in **1 of 2** runs" in text and "$2.90 for 5 runs" in text
     assert f"> {RIGHT}" in text and "CPU pressure" not in text                   # only the chosen example
@@ -159,7 +160,8 @@ def test_plan_prints_the_runs_and_the_estimate_and_runs_nothing(capsys):
 def test_a_plan_over_budget_is_refused(capsys):
     env = dict(ENV, ATLAS_EVAL_BUDGET_USD="5")
     assert cli.main(["plan", "full"], environ=env, load_files=False) == 2
-    assert "REFUSED: Estimated $" in capsys.readouterr().out
+    out = capsys.readouterr().out
+    assert "REFUSED:" in out and "is over the evaluation budget $5.00 (ATLAS_EVAL_BUDGET_USD)" in out
 
 
 def test_an_unknown_set_is_an_error(capsys):
@@ -181,8 +183,7 @@ def test_review_writes_only_the_reviews_file(isolated, capsys):
 
 
 def test_report_writes_the_report_and_the_summary(folder, isolated, capsys):
-    code = cli.main(["report", str(folder), "--example", "11"], environ=dict(ENV), load_files=False,
-                    store=FakeStore())
+    code = cli.main(["report", str(folder), "--example", "11"], environ=dict(ENV), load_files=False)
     assert code == 0
     written = sorted(p.name for p in (isolated / "results").iterdir())     # <date>-summary.md, <date>.md
     assert len(written) == 2 and written[0].endswith("-summary.md") and written[0][:10] == written[1][:10]

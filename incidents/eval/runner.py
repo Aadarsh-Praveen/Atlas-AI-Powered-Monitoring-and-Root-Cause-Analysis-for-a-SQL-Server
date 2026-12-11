@@ -6,7 +6,11 @@
 
 Any preflight or revert failure STOPS the evaluation: a dirty system would contaminate the next
 run. An Atlas failure (no investigation) is recorded and the evaluation goes on. A run never starts
-when its worst case (the per-run cap) could take the spend over the budget.
+when its worst case (the per-run cap) could take the spend over the budget, counting what the
+evaluation folder already spent when a later command continues it (`run --folder`).
+
+Production runs aren't driven from here: they happen through the hosted path during a game day, and
+hosted_record() writes their run records afterwards (`record`), so they're scored like local ones.
 
 Atlas and the injector run as their own processes with their own environments; the evaluation
 reads Atlas's results from the store afterwards (store.py). Nothing here is importable by Atlas,
@@ -164,6 +168,62 @@ class RunRecord:
     ground_truth_files: list = field(default_factory=list)
     outcome: str = "pending"                # done | atlas_failed | preflight_failed | inject_failed | revert_failed
     notes: list = field(default_factory=list)
+    tool_calls: int | None = None
+    environment: str = "local"              # local | production (a hosted run, written by `record`)
+
+
+# ---------------------------------------------------------------------------
+# An evaluation folder: what earlier commands left in it
+# ---------------------------------------------------------------------------
+RECORD_GLOB = "[0-9][0-9][0-9]-*.json"
+
+
+@dataclass
+class FolderState:
+    spent: Decimal                          # every recorded run's cost, whatever its outcome
+    run_ids: set                            # run ids already recorded (never run twice in one folder)
+    investigation_ids: set
+    last_index: int                         # the next record is last_index + 1
+
+
+def folder_state(folder: Path | None) -> FolderState:
+    state = FolderState(Decimal("0"), set(), set(), 0)
+    if folder is None or not folder.is_dir():
+        return state
+    for path in sorted(folder.glob(RECORD_GLOB)):
+        record = json.loads(path.read_text(encoding="utf-8"))
+        state.last_index = max(state.last_index, int(path.name[:3]))
+        state.run_ids.add(record.get("run", {}).get("run_id"))
+        if record.get("investigation_id"):
+            state.investigation_ids.add(record["investigation_id"])
+        if record.get("cost_usd") not in (None, "None"):
+            state.spent += Decimal(record["cost_usd"])
+    return state
+
+
+def write_record(folder: Path, index: int, record: RunRecord) -> Path:
+    path = folder / f"{index:03d}-{record.run['run_id']}.json"
+    path.write_text(json.dumps(asdict(record), indent=2, default=str), encoding="utf-8")
+    return path
+
+
+def hosted_record(stored: dict, scenario: str | None, notes: bool) -> RunRecord:
+    """A production run's record, from its investigation in the store (StoreReader.investigation()).
+    scenario None: a control. The hosted path is alert-shaped; the alert's own text isn't known here."""
+    run = {"run_id": f"prod-{scenario or 'control'}-{stored['mode']}-{stored['investigation_id']}",
+           "set": "production", "scenario": scenario, "mode": stored["mode"], "notes": notes, "input": "alert",
+           "phrasing": "(the hosted alert)", "local": "production"}
+    started, finished = stored.get("started_at"), stored.get("finished_at")
+    record = RunRecord(run=run, started_at=str(started.isoformat() if started else ""),
+                       atlas_started_at=started.isoformat() if started else None,
+                       atlas_finished_at=finished.isoformat() if finished else None,
+                       investigation_id=stored["investigation_id"], incident_id=stored.get("incident_id"),
+                       status=stored.get("status"), tool_calls=stored.get("tool_calls"),
+                       cost_usd=str(stored["cost_usd"]) if stored.get("cost_usd") is not None else None,
+                       outcome="done", environment="production")
+    if stored.get("memory") != "off":
+        record.notes.append(f"memory was {stored.get('memory')!r}: this run may have learned from earlier ones")
+    return record
 
 
 @dataclass
@@ -182,22 +242,32 @@ class Runner:
         self.sleep, self.clock, self.say = sleep, clock, say
         self.caps = {"team": settings.team_cap_usd, "single": settings.single_cap_usd}
 
-    def run(self, runs: list[PlannedRun], label: str = "eval") -> Summary:
+    def run(self, runs: list[PlannedRun], label: str = "eval", folder: Path | None = None) -> Summary:
+        """folder: an evaluation folder to continue (its spend counts against the budget); None: a new one."""
         now = self.clock()
-        folder = self.s.runs_dir / now.strftime("%Y-%m-%d") / f"{now.strftime('%H%M%S')}-{label}"
+        if folder is None:
+            folder = self.s.runs_dir / now.strftime("%Y-%m-%d") / f"{now.strftime('%H%M%S')}-{label}"
+        state = folder_state(folder)
+        again = sorted(r.run_id for r in runs if r.run_id in state.run_ids)
+        if again:
+            raise ValueError(f"{folder} already has: {', '.join(again)}. Choose other sets, or a new folder.")
         folder.mkdir(parents=True, exist_ok=True)
-        (folder / "plan.json").write_text(json.dumps([asdict(r) for r in runs], indent=2), encoding="utf-8")
-        spent, completed = Decimal("0"), 0
-        for index, run in enumerate(runs, start=1):
+        plan_file = folder / ("plan.json" if not (folder / "plan.json").exists()
+                              else f"plan-{now.strftime('%H%M%S')}-{label}.json")
+        plan_file.write_text(json.dumps([asdict(r) for r in runs], indent=2), encoding="utf-8")
+        spent, completed = state.spent, 0                          # spent: the whole folder, not just this command
+        if spent:
+            self.say(f"Continuing {folder}: ${spent:.2f} already spent there.")
+        for number, run in enumerate(runs, start=1):
+            index = state.last_index + number
             cap = Decimal(self.caps[run.mode])
             if spent + cap > self.s.budget_usd:
                 return self._stop(folder, completed, spent,
-                                  f"budget: ${spent:.2f} spent; run {index} could cost up to ${cap:.2f} "
+                                  f"budget: ${spent:.2f} spent; run {number} could cost up to ${cap:.2f} "
                                   f"(budget ${self.s.budget_usd:.2f})")
-            self.say(f"[{index}/{len(runs)}] {run.run_id}: {run.phrasing}")
+            self.say(f"[{number}/{len(runs)}] {run.run_id}: {run.phrasing}")
             record = self._one(run)
-            (folder / f"{index:03d}-{run.run_id}.json").write_text(json.dumps(asdict(record), indent=2, default=str),
-                                                                   encoding="utf-8")
+            write_record(folder, index, record)
             if record.cost_usd:
                 spent += Decimal(record.cost_usd)
             if record.outcome in ("preflight_failed", "inject_failed", "revert_failed"):
@@ -280,6 +350,8 @@ class Runner:
             stored = self.store.investigation(record.investigation_id) or {}
             record.status = stored.get("status")
             record.cost_usd = str(stored.get("cost_usd")) if stored.get("cost_usd") is not None else None
+            record.tool_calls = stored.get("tool_calls")
+            record.incident_id = record.incident_id or stored.get("incident_id")
             record.outcome = "done"
         else:
             record.outcome = "atlas_failed"

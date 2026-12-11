@@ -29,13 +29,13 @@ the owner's machine only** (it's in `.gitignore`), so those files aren't on GitH
 ├── vendor/                 the vendor's Postgres: schema, seed, daily changes
 ├── observability/          monitoring: table schema, ADX, alerts, Grafana dashboards
 ├── incidents/              the incident injector (never readable by Atlas)
+│   └── eval/               the evaluation (Phase 9): runs incidents through Atlas and scores it
 ├── atlas/
 │   ├── mcp/                read-only MCP servers
 │   ├── agents/             agent definitions and workflows
 │   ├── api/                Atlas API
 │   └── dashboard/          Atlas dashboard (Next.js)
 ├── knowledge/              runbooks and documents for grounding
-├── evals/                  evaluation datasets and evaluators
 ├── tools/                  small helper scripts
 └── .github/workflows/      CI/CD and scheduled traffic
 ```
