@@ -237,6 +237,11 @@ EXEC dbo.usp_add_job_schedule @job_id, N'Friday 20:30 UTC', 'friday', '20:30';
 -- the step, and the code shows in job history (see server/etl/README.md).
 -- Output: the last run's full log in F:\Logs\jobs\etl.log (overwritten each
 -- run; every run's summary is kept in SalesDB's ops.etl_runs).
+-- This branch runs ONLY on the VM (ETL_REPO_ROOT=NONE locally skips it), and
+-- SQL Server checks a procedure's parameter names only when the EXEC runs, not
+-- when the batch compiles: a wrong name here (it was @success_code, 2026-12-11)
+-- passes every local run and fails in production. Check names against
+-- Microsoft's sp_add_jobstep page when editing this block.
 IF @repo_root = N'NONE'
 BEGIN
     IF EXISTS (SELECT 1 FROM msdb.dbo.sysjobs WHERE name = N'ShopLite - Vendor ETL')
@@ -254,7 +259,7 @@ BEGIN
     EXEC dbo.usp_prepare_job @job_name = N'ShopLite - Vendor ETL', @job_id = @job_id OUTPUT,
         @description = N'Vendor supplier feed into SalesDB (server/etl/run_etl.py). Every run is recorded in SalesDB.ops.etl_runs.';
     EXEC msdb.dbo.sp_add_jobstep @job_id = @job_id, @step_name = N'Run the ETL', @subsystem = N'CmdExec',
-        @command = @command, @success_code = 0,
+        @command = @command, @cmdexec_success_code = 0,   -- the exit code that means success (CmdExec only)
         @output_file_name = N'F:\Logs\jobs\etl.log', @flags = 0;   -- 0 = overwrite the file each run
     EXEC dbo.usp_add_job_schedule @job_id, N'Weekdays 14:00 UTC', 'weekdays', '14:00';
 END;
