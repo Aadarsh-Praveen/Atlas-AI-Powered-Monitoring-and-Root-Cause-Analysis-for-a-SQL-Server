@@ -927,7 +927,7 @@ Built from `atlas/setup/azure-hosting.md`; region North Central US, resource gro
 | Identities | `id-atlas` (runtime: AcrPull, Log Analytics Reader on `law-shoplite-prod`, Cognitive Services User on `foundry-ai-atlas`); `id-github-atlas` (the workflow: AcrPush only) |
 | App registrations | `app-atlas-reader` (ADX Viewer on `shoplite` only; **secret expires: _(fill in)_**); `app-atlas-webhook` (the secure webhook's audience, role `ActionGroupsSecureWebhook`) |
 | The webhook | Action group `ag-shoplite-email`: the email, plus the secure webhook `atlas-api`. Token claims confirmed: **_(fill in the date, or "fallback: query-string token" and why)_** |
-| Monthly cost (calculator, 2026-12-11) | About **$27/month if left running** (Standard Load Balancer ~$18, static IP ~$3–4, ACR Basic $5, Container Apps within the free grant). **Run on demand:** the environment exists only for production sessions, game days and the demo; between them only ACR (~$5) remains |
+| Monthly cost (calculator, 2026-12-11) | About **$27/month if left running** (Standard Load Balancer ~$18, static IP ~$3–4, ACR Basic $5, Container Apps within the free grant). **Run on demand:** the environment exists only for planned production sessions and the demo; between them only ACR (~$5) remains |
 
 **Which alerts wake it:** Sev2, plus `shoplite-sql-blocking`, `shoplite-sql-deadlocks`,
 `shoplite-ops-etl-failed`, `shoplite-sql-job-failed` (`ATLAS_WAKE_SEVERITIES`, `ATLAS_WAKE_RULES`). The
@@ -945,7 +945,7 @@ schedule). An incident whose run was stopped twice (for example by the 30-minute
 `knowledge/`, `tools/envconfig.py`), then the two `--image` commands in the guide's "Deploy a new
 image". New store migrations go to `production` first.
 
-**On demand (decided 2026-12-11):** create the environment before a production session, game day or the
+**On demand (decided 2026-12-11):** create the environment before a planned production session or the
 demo (guide section 13, "Recreate", about 20 minutes), and tear it down afterwards (section 13; remove the
 webhook action first). While it's down: alerts are email-only, nothing is queued, and the hosted dashboard
 shows "atlas-api is unreachable". Check it's gone: `az resource list --tag app=atlas -o table` shows no
@@ -1004,7 +1004,7 @@ codes: 0 completed, 1 unreviewed or incomplete, 2 failure.
 rows (orders, customers: it sees structure and statistics, not data); read outside `knowledge/` (not
 the rest of the repository, not any storage account); exceed its budgets. Log Analytics is off for
 local runs (`ATLAS_LA_WORKSPACE_ID` empty): its data is production's. **Memory** of past incidents is
-kept per environment (`ATLAS_MEMORY=off` for evaluation runs).
+kept per environment (`ATLAS_MEMORY=off` turns it off for a run).
 
 **Versions** stored with every investigation: the prompts (`atlas/agents/prompts/`: `investigator-1.3`;
 the team's `commander-1.1`, `specialist-1.0`, `auditor-1.0`, `scribe-1.0`) and the diagnosis schema

@@ -39,6 +39,7 @@ class EvalSettings:
     webhook_token: str | None        # local atlas-api's ATLAS_WEBHOOK_TOKEN (token mode)
     store_url: str | None            # the Atlas store, to read results (read-only queries)
     runs_dir: Path                   # where run records go (incidents/eval/runs/<date>/)
+    dashboard_url: str = "http://localhost:3002"   # the report links each run to its incident page here
 
 
 def _decimal(name: str, default: str, env) -> Decimal:
@@ -81,4 +82,6 @@ def load(environ=None, load_files: bool = True) -> EvalSettings:
         webhook_token=setting("ATLAS_WEBHOOK_TOKEN", environ=env),
         store_url=store,
         runs_dir=Path(setting("ATLAS_EVAL_RUNS_DIR", default=str(EVAL_DIR / "runs"), environ=env)),
+        dashboard_url=(setting("ATLAS_EVAL_DASHBOARD_URL", default="http://localhost:3002", environ=env)
+                       or "").rstrip("/"),
     )
