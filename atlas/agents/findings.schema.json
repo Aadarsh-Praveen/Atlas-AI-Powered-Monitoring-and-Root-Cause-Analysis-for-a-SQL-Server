@@ -1,0 +1,31 @@
+{
+  "$comment": "atlas/agents/findings.schema.json, version 1.0. What a specialist returns to the Commander (the input schema of submit_findings): findings with citations, never a verdict. Validated by the engine; each tool_use_id must name a tool call of this incident (a call number such as \"#7\", or the exact id).",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["summary", "findings", "ruled_in", "ruled_out", "open_questions"],
+  "properties": {
+    "summary": {"type": "string", "minLength": 10, "maxLength": 1200,
+                "description": "The answer to the Commander's question in a few sentences, with UTC times."},
+    "findings": {
+      "type": "array", "maxItems": 12,
+      "description": "The facts found, each citing the tool call that showed it.",
+      "items": {
+        "type": "object", "additionalProperties": false, "required": ["finding", "tool_use_id"],
+        "properties": {
+          "finding": {"type": "string", "minLength": 10, "maxLength": 600,
+                      "description": "One fact, with numbers, units and times as the tool returned them."},
+          "tool_use_id": {"type": "string", "minLength": 1, "maxLength": 100,
+                          "description": "The call that showed it: its number from the top of its result (e.g. \"#7\"), or its exact tool_use_id."},
+          "bearing": {"type": "string", "enum": ["supports", "contradicts", "context"],
+                      "description": "How it bears on the question asked."}
+        }
+      }
+    },
+    "ruled_in": {"type": "array", "maxItems": 6, "items": {"type": "string", "maxLength": 300},
+                 "description": "Explanations the evidence supports (as hypotheses, not conclusions)."},
+    "ruled_out": {"type": "array", "maxItems": 6, "items": {"type": "string", "maxLength": 300},
+                  "description": "Explanations the evidence rules out, and why."},
+    "open_questions": {"type": "array", "maxItems": 6, "items": {"type": "string", "maxLength": 300},
+                       "description": "What couldn't be confirmed, including anything outside this specialist's area."}
+  }
+}

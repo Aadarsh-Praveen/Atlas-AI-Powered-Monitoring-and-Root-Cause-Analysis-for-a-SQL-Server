@@ -1,8 +1,9 @@
 # The VM's business hours in Azure: two Logic Apps
 
 Two small **Consumption Logic Apps** start `prod-sql-01` at **13:00 UTC** and deallocate it at
-**23:00 UTC**, Monday to Friday. They replace the schedule in `.github/workflows/vm-schedule.yml`,
-which stays for **manual** runs (maintenance), with its time guard.
+**23:00 UTC**, Monday to Friday, **since 2026-12-01** (first scheduled runs: start 13:00:00 UTC,
+deallocate 23:00 UTC, both Succeeded). They replaced the schedule in
+`.github/workflows/vm-schedule.yml`, which is now **manual only** (maintenance), with its time guard.
 
 **Why move it out of GitHub:** GitHub's scheduler can run hours late or not at all. On Monday
 2026-11-23 the 13:00 start arrived at 00:30 UTC the next day (and started the VM at night), the 23:00
@@ -92,8 +93,14 @@ The app → **Development Tools** → **Logic app designer** → **Add a trigger
 | On these days | Monday, Tuesday, Wednesday, Thursday, Friday |
 | At these hours | **13** |
 | At these minutes | **0** (set it: otherwise the minute comes from the start time) |
-| Start time | the **next weekday** in this exact form, ending in **Z**: e.g. `2026-11-25T13:00:00Z` |
+| Start time | **before** the first run you want, ending in **Z**: e.g. an hour earlier, `2026-11-25T12:00:00Z` for a first start at 13:00 that day (see the note below) |
 | Time zone | leave empty |
+
+**Set the start time BEFORE the first run, not exactly on it.** The first run is the first schedule
+match **after** the start time, so a start time of exactly `…T13:00:00Z` skips 13:00 that day and the
+first run is the next weekday. Seen 2026-11-30: start times `2026-11-30T13:00:00Z` / `T23:00:00Z`, no
+runs that Monday; the first runs came on Tuesday 2026-12-01. An hour earlier (`…T12:00:00Z`,
+`…T22:00:00Z`) gives the run you expect.
 
 **Why the `Z`:** the trigger "doesn't accept a UTC offset", and with a `Z` it "ignores the time zone
 value", so the schedule is in UTC like everything else in ShopLite. Microsoft's page is ambiguous about
@@ -124,7 +131,7 @@ appears in the run history.
 Repeat steps 1–5 with:
 - name **`logic-shoplite-vm-deallocate`**;
 - its own identity (step 2) and **its own** role assignment on `prod-sql-01` (step 3: select this app);
-- **At these hours `23`**, start time e.g. `2026-11-25T23:00:00Z`;
+- **At these hours `23`**, start time **before** the first run, e.g. `2026-11-25T22:00:00Z`;
 - URI ending in **`/deallocate?api-version=2026-04-01`** (not `/powerOff`: deallocate releases the
   compute, so it stops billing; `forceDeallocate` stays at its default, false), action name
   `Deallocate prod-sql-01`.
@@ -175,16 +182,15 @@ heartbeat alerts in business hours. No extra alert needed.
 
 ## 9. Then: GitHub's `vm-schedule` becomes manual only
 
-After step 7 and one good scheduled day, tell Claude Code: the `schedule:` lines are removed from
-`vm-schedule.yml` (and the "temporarily" notes from the docs). Until then both run; the time guard keeps
-GitHub's runs harmless, and a start on an already running VM changes nothing. (If GitHub's 23:00 arrives
-while the Logic App is still deallocating, one of them may get a `409`: harmless.)
+**Done 2026-12-01.** After step 7 and one good scheduled day, the `schedule:` lines were removed from
+`vm-schedule.yml`. It keeps its time guard (which would also keep a re-added schedule safe) and
+`force_start`. If the Logic Apps ever have to be replaced, adding the two `schedule:` lines back is the
+fallback (git history has them).
 
 ## Keeping the VM off (maintenance, holidays)
 
 The app `logic-shoplite-vm-start` → **Overview** → **Disable**. (Disabled apps aren't billed.)
-**Enable** to resume. While GitHub's schedule still exists, disable the `vm-schedule` workflow too.
-For a one-off start outside hours, use GitHub's `vm-schedule` with `force_start`.
+**Enable** to resume. For a one-off start outside hours, use GitHub's `vm-schedule` with `force_start`.
 
 ## Cost
 
@@ -210,10 +216,10 @@ make sure something starts the VM (GitHub's schedule back, or by hand).
 
 ## Checklist
 
-- [ ] `logic-shoplite-vm-start`: identity on; ShopLite VM Operator on `prod-sql-01` only; Recurrence Mon–Fri 13:00 with a `Z` start time; HTTP POST `…/start?api-version=2026-04-01`, managed identity, audience `https://management.azure.com/`
+- [ ] `logic-shoplite-vm-start`: identity on; ShopLite VM Operator on `prod-sql-01` only; Recurrence Mon–Fri 13:00 with a `Z` start time **before** the first run; HTTP POST `…/start?api-version=2026-04-01`, managed identity, audience `https://management.azure.com/`
 - [ ] `logic-shoplite-vm-deallocate`: the same with 23:00 and `…/deallocate`
 - [ ] Both tested with **Run**; VM state and `/health` as expected
-- [ ] One scheduled day seen in both trigger histories at 13:00 and 23:00 UTC
-- [ ] Told Claude Code to make `vm-schedule` manual only
-- [ ] Runbook section 4 updated with the date the Logic Apps took over
+- [x] One scheduled day seen in both trigger histories at 13:00 and 23:00 UTC (2026-12-01)
+- [x] `vm-schedule` made manual only (2026-12-01)
+- [x] Runbook section 4 records the takeover date (2026-12-01)
 - [ ] March 2027: trigger history still at 13:00 / 23:00 UTC after daylight saving

@@ -3,7 +3,7 @@
 The **incident injector**: scripts that cause realistic problems in ShopLite on purpose, for a limited
 time, then put everything back, while recording a hidden **ground truth** (what was injected, the true
 root cause, the correct fix). Monitoring (Phase 5) proves it notices them; Atlas (Phase 6 on) has to
-diagnose them; Phase 10 scores Atlas against the ground truth.
+diagnose them; Phase 9 scores Atlas against the ground truth.
 
 > **This folder is an answer key.** Each incident's `root_cause`, `correct_fix`, and `expected_signals`
 > are written in `scenarios/`. **Atlas never gets access to `incidents/`**: its knowledge sources are
@@ -141,7 +141,7 @@ API fault needs your local API running (it asks you to restart it).
 
 ## First game day (Part C4)
 
-Three incidents, one at a time, on a weekday afternoon, with the procedure in the runbook ("Game day"):
+Three incidents, one at a time, on a weekday afternoon, with the procedure in **`game-day-procedure.md`** (this folder):
 
 1. **`blocking-chain`** (15 min) → expect the blocking alert within about 5–10 minutes.
 2. **`missing-index`** (20 min) → expect the API latency alert within about 15–25 minutes.
@@ -150,4 +150,5 @@ Three incidents, one at a time, on a weekday afternoon, with the procedure in th
 
 For each, note the start time, when the email arrived, what the dashboards showed, and check that two
 ground-truth files (`-start.json`, `-end.json`) exist in the container. Record it in
-**`game-days.md`** (here, not in the runbook: what was injected when is part of the answer key).
+**`game-days.md`** (here, outside `knowledge/`: what was injected when is part of the answer key).
+Atlas's own test runs against injected incidents, and their verdicts, go in **`atlas-test-runs.md`** (here too, for the same reason).

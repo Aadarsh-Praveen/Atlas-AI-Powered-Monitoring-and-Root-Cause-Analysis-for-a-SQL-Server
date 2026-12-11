@@ -84,9 +84,13 @@ characters). A component's own `.env` is only needed **on the VM**, or to overri
 | `ADMIN_TOKEN` |  |  | ✓ |  |  | ✓ |  | ✓ (as `SHOPLITE_ADMIN_TOKEN`) |
 | `STOREFRONT_URL`, `API_URL` |  |  |  |  |  |  |  | ✓ |
 | `GRAFANA_*` (optional) | | | | | | | | |
+| `ATLAS_*` (Phase 6) | | | | | | | | |
 
 `GRAFANA_*` is read only by `observability/tools/make_dashboards.py` (import-ready dashboards with your
-values, `observability/grafana/README.md`).
+values, `observability/grafana/README.md`). `ATLAS_*` is read only by Atlas (`atlas/`; Phase 6): the
+Foundry resource and deployment, the `atlas_reader` password, the Atlas store on Neon's `dev` branch,
+ADX, and the budgets. Atlas also reuses the vendor's `SHOPLITE_READER_PASSWORD`, `VENDOR_HOST`,
+`VENDOR_PORT` and `POSTGRES_DB`, and `SQL_TRUST_SERVER_CERTIFICATE`.
 
 ¹ `shoplite/db/apply_schema.py` and `seed.py`, `tools/check_local.py` (these three only ever read the
 root `.env`), and the login scripts you run with sqlcmd (pass the same value as in this file).

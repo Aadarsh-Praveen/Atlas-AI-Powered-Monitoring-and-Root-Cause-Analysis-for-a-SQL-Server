@@ -1,0 +1,10 @@
+{
+  "$comment": "atlas/agents/prose.schema.json, version 1.0. The Scribe's prose (the input schema of submit_report_prose): the narrative at the top of the report and the dashboard summary. Evidence, steps and costs stay code-rendered.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["narrative", "dashboard_summary"],
+  "properties": {
+    "narrative": {"type": "string", "minLength": 50, "maxLength": 4000},
+    "dashboard_summary": {"type": "string", "minLength": 20, "maxLength": 280}
+  }
+}

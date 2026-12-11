@@ -1,0 +1,31 @@
+# Packages for Atlas (atlas/). Its own virtual environment, from the repo root:
+#   python3.12 -m venv atlas/.venv
+#   atlas/.venv/bin/pip install -r atlas/requirements.txt
+# Versions checked on PyPI 2026-12-01. Ranges allow minor and fix releases, not
+# a new major version.
+
+# --- The model: Claude on Microsoft Foundry (Messages API), Entra ID sign-in ---
+anthropic>=2.16,<3                 # AnthropicFoundry client (B4)
+azure-identity>=1.27,<2            # DefaultAzureCredential: your az login locally, no API key
+
+# --- The tools (B2-B3) ---
+mcp>=2.3,<3                        # the MCP server (and the client the investigator uses)
+pyodbc>=5.5,<6                     # SQL Server as atlas_reader (Microsoft ODBC Driver 18, installed separately)
+azure-kusto-data>=4.6,<6           # ADX queries (same range as the collector's, which is tested)
+azure-monitor-query>=2.0,<3        # Log Analytics queries (LogsQueryClient)
+
+# --- The store and settings ---
+psycopg[binary]>=3.3,<4            # Neon Postgres (the Atlas store) and the vendor (shoplite_reader)
+python-dotenv>=1.0,<2              # layered settings (tools/envconfig.py)
+jsonschema>=4.26,<5                # tool arguments (B2) and the diagnosis schema (B4)
+PyYAML>=6.0,<7                     # the vendor data contract, read by the ETL's own check (same range as server/etl)
+
+# --- The service (Phase 7 B3): atlas-api and atlas-worker. Checked on PyPI 2026-12-09. ---
+# FastAPI and Uvicorn are still 0.x, so "<1" allows any 0.x (as in shoplite/api).
+fastapi>=0.166,<1                  # atlas-api's web framework
+uvicorn>=0.56,<1                   # runs atlas-api
+PyJWT[crypto]>=2.15,<3             # checks the secure webhook's Entra token ([crypto]: RS256 needs cryptography)
+
+# --- Tests only ---
+pytest>=9.2,<10
+httpx2>=2.0,<3                     # FastAPI's TestClient (as in shoplite/api)

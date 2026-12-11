@@ -1,23 +1,22 @@
-# .github/workflows/vm-schedule.yml: start or deallocate prod-sql-01.
+# .github/workflows/vm-schedule.yml: start or deallocate prod-sql-01 BY HAND
+# (maintenance). Manual runs only.
 #
-# Business hours are moving to Azure Logic Apps (infra/vm-schedule-logic-apps.md),
-# because GitHub's scheduler can run hours late or not at all: on Monday
-# 2026-11-23 the 13:00 start arrived at 00:30 UTC the next day and started the
-# VM at night, and the 23:00 deallocate never came. TEMPORARY: the schedule
-# below stays until the Logic Apps are verified; then only manual runs remain.
+# The VM's business hours (Mon-Fri 13:00 start, 23:00 deallocate, UTC) are run
+# by two Azure Logic Apps since 2026-12-01 (infra/vm-schedule-logic-apps.md).
+# This workflow had that schedule until then; it was removed because GitHub's
+# scheduler can run hours late or not at all: on Monday 2026-11-23 the 13:00
+# start arrived at 00:30 UTC the next day and started the VM at night, and the
+# 23:00 deallocate never came. The VM's own auto-shutdown (04:00 UTC) stays as
+# the safety net.
 #
-# Schedule (cron is always UTC; Boston shifts by an hour with daylight saving):
-#   start       13:00 UTC Mon-Fri = 9 AM Boston in summer (EDT), 8 AM in winter (EST)
-#   deallocate  23:00 UTC Mon-Fri = 7 PM Boston in summer,        6 PM in winter
-# The VM's own auto-shutdown (04:00 UTC) stays as a safety net. Weekends: off.
-#
-# Time guard (first step), so a late run can't do the wrong thing:
-#   start       only Mon-Fri 12:30-21:00 UTC, scheduled or manual. Outside it
-#               the run skips, says why in the summary, and stays green.
-#               Manual runs can override it: force_start (maintenance).
-#   deallocate  manual: always. Scheduled: only OUTSIDE business hours (not
-#               Mon-Fri 12:30-22:30 UTC): a scheduled deallocate that arrives
-#               then is yesterday's, hours late, and would stop the VM mid-day.
+# Time guard (first step):
+#   start       only Mon-Fri 12:30-21:00 UTC. Outside it the run skips, says
+#               why in the summary, and stays green. force_start overrides it
+#               (maintenance; deallocate yourself afterwards).
+#   deallocate  always (by hand).
+# The guard also still handles scheduled runs (a late scheduled start skipped;
+# a scheduled deallocate only outside Mon-Fri 12:30-22:30 UTC), so it stays
+# safe if a schedule: is ever added back here as a fallback.
 #
 # Sign-in: OpenID Connect (OIDC). GitHub gives this run a short-lived token,
 # and Azure trusts it because a user-assigned managed identity has a federated
@@ -30,10 +29,7 @@
 name: VM schedule
 
 on:
-  schedule:
-    - cron: "0 13 * * 1-5"      # start
-    - cron: "0 23 * * 1-5"      # deallocate
-  workflow_dispatch:
+  workflow_dispatch:            # manual only: business hours are the Logic Apps' job
     inputs:
       action:
         description: "What to do with prod-sql-01"

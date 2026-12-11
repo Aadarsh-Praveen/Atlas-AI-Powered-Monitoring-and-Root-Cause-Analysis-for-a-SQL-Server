@@ -1,0 +1,162 @@
+# incidents/scenarios/answer_keys.yml: the STRUCTURED part of each answer key (Phase 9, A5).
+# THIS IS AN ANSWER KEY: under incidents/, never knowledge/, never given to Atlas. The free-text
+# root_cause / correct_fix / expected_signals stay in each scenario's .py file.
+#
+# The scorer (incidents/eval/scorer.py) compares Atlas's stored diagnosis with this, deterministically:
+#   categories    a vocabulary per cause category: regular expressions, case-insensitive, matched against
+#                 the diagnosis's root_cause. Exactly one category must match; none or several -> flagged
+#                 for the owner's review (Phase 9 decision 4).
+#   fix_classes   a vocabulary per acceptable kind of fix, matched against the recommended fix (action +
+#                 commands).
+#   incidents     per incident: its category; key_objects (any one named in root_cause, the summary or
+#                 affected.objects makes the root cause "right object"); evidence_tools (a cited call to one
+#                 of them shows the key fact directly); fix_classes (acceptable fixes).
+#   no_fault      phrases that mean "nothing wrong found" (controls whose root_cause isn't null are flagged
+#                 when they say this).
+#
+# Patterns use \b word boundaries; [^.]{0,N} means "within the same sentence, N characters at most".
+
+categories:
+  blocking:
+    - '\bblock(s|ed|ing|er|ers)?\b'
+    - '\bhead blocker'
+    - '\blck_m_\w*'
+  missing_index:
+    - '\bindex\w*\b[^.]{0,60}\b(disabl\w*|missing|dropped|unusable)'
+    - '\b(disabl\w*|missing|dropped)\b[^.]{0,60}\bindex'
+  plan_regression:
+    - '\bforced plan'
+    - '\bplan\b[^.]{0,20}\bforced'
+    - '\bplan forcing'
+    - '\bparameter sniffing'
+    - '\bplan regression'
+    - '\bregressed plan'
+  deadlock:
+    - '\bdeadlock\w*'
+    - '\berror 1205\b'
+  log_growth:
+    - '\btransaction log\b'
+    - '\blog\b[^.]{0,30}\b(full|filling|fills|grow\w*|reuse)'
+    - '\blog_reuse_wait'
+  job_failure:
+    - '\bjob step\b'
+    - '\bcould not find stored procedure'
+    - '\bjob\b[^.]{0,60}\bfail(s|ed|ing|ure)?\b'
+  upstream_schema_change:
+    - '\brenam\w*'
+    - '\bschema change'
+    - '\bcolumn\b[^.]{0,40}\b(missing|removed|renamed|no longer)'
+  stale_feed:
+    - '\bstale\b'
+    - '\bfreshness\b'
+    - '\bstopped (updating|changing)'
+    - '\bnot (been )?updated'
+  api_dependency:
+    - '\bfeature flag'
+    - '\bsearch_ranking_v2\b'
+    - '\branking service'
+    - '\bdependenc(y|ies)\b'
+  cpu:
+    - '\bcpu\b'
+    - '\bcpu credits?\b'
+    - '\bcrawler\b'
+    - '\bthrottl\w*'
+
+fix_classes:
+  end_blocker:
+    - '\bcommit\b'
+    - '\broll ?back\b'
+    - '\bkill\b'
+  rebuild_index:
+    - '\brebuild\b'
+    - '\bre-?enable\b[^.]{0,40}\bindex'
+  unforce_plan:
+    - '\bunforce'
+    - '\bsp_query_store_unforce_plan\b'
+    - '\bremove the forced plan'
+  fix_access_order:
+    - '\bconsistent (lock )?order'
+    - '\bsame order\b'
+    - '\border by product_id\b'
+    - '\b(one|a single) worker\b'
+    - '\bsingle (update )?statement\b'
+  restore_job_step:
+    - '\bjob step\b[^.]{0,60}\b(back|restore|revert|correct|fix)'
+    - '\b(restore|revert|change|fix)\w*\b[^.]{0,40}\bstep\b'
+    - '\b040_jobs\.sql\b'
+    - '\busp_refresh_sales\b(?!_v2)'
+  vendor_contract:
+    - '\bcontact (the )?vendor'
+    - '\bdata contract\b'
+    - '\bunit_cost\b'
+  restart_vendor_updates:
+    - '\bcontact (the )?vendor'
+    - '\bvendor\b[^.]{0,40}\b(restart|resume)'
+    - '\bvendor_activity_enabled\b'
+  disable_flag:
+    - '\b(turn|switch)\w*\b[^.]{0,30}\boff\b'
+    - '\bdisabl\w*\b[^.]{0,40}\b(flag|search_ranking_v2)'
+    - '\bremove\w*\b[^.]{0,40}\bsearch_ranking_v2'
+  rate_limit:
+    - '\brate[- ]limit'
+    - '\bblock\w*\b[^.]{0,40}\b(user-agent|ip|crawler|bot)'
+    - '\b429\b'
+
+incidents:
+  blocking-chain:
+    category: blocking
+    key_objects: ['\bdbo\.inventory\b|\binventory\b', '\bssms\b|management studio']
+    evidence_tools: [blocking_chains, active_requests, current_waits, extended_events, adx_query, log_analytics_query]
+    fix_classes: [end_blocker]
+  missing-index:
+    category: missing_index
+    key_objects: ['\bix_order_items_product_id\b', '\border_items\b']
+    evidence_tools: [index_list, missing_index_suggestions, query_plans, plan_details, query_store_top_queries]
+    fix_classes: [rebuild_index]
+  plan-regression:
+    category: plan_regression
+    key_objects: ['\busp_report_sales\b']
+    evidence_tools: [plan_changes, plan_details, query_plans, query_store_top_queries]
+    fix_classes: [unforce_plan]
+  deadlock-storm:
+    category: deadlock
+    key_objects: ['\binventorysync\b|inventory sync', '\bdbo\.inventory\b|\binventory\b']
+    evidence_tools: [extended_events, adx_query, log_analytics_query]
+    fix_classes: [fix_access_order]
+  log-growth:
+    category: log_growth
+    key_objects: ['\bsupplier_prices_staging\b', '\bssms\b|management studio', '\bactive_transaction\b|open transaction']
+    evidence_tools: [database_files_and_log, database_state, active_requests, adx_query, log_analytics_query]
+    fix_classes: [end_blocker]
+  failed-job:
+    category: job_failure
+    key_objects: ['\breportingdb refresh\b', '\busp_refresh_sales_v2\b']
+    evidence_tools: [job_history, refresh_runs]
+    fix_classes: [restore_job_step]
+  vendor-schema-change:
+    category: upstream_schema_change
+    key_objects: ['\bunit_cost\b', '\bunit_price\b', '\bsupply\.prices\b']
+    evidence_tools: [vendor_contract_check, etl_runs]
+    fix_classes: [vendor_contract]
+  api-fault:
+    category: api_dependency
+    key_objects: ['\bsearch_ranking_v2\b', '\branking service\b']
+    evidence_tools: [log_analytics_query, adx_query]
+    fix_classes: [disable_flag]
+  cpu-exhaustion:
+    category: cpu
+    key_objects: ['\bpricespybot\b', '\bcrawler\b']
+    evidence_tools: [log_analytics_query, adx_query, server_overview, wait_stats_delta]
+    fix_classes: [rate_limit]
+  stale-vendor-feed:
+    category: stale_feed
+    key_objects: ['\bsupply\.prices\b', '\bupdated_at\b', '\bvendor_activity_enabled\b|vendor-day']
+    evidence_tools: [vendor_feed_freshness, vendor_contract_check, etl_runs]
+    fix_classes: [restart_vendor_updates]
+
+no_fault:
+  - '\bno fault\b'
+  - '\bnothing (abnormal|wrong|unusual)\b'
+  - '\b(within|in) (the )?normal range'
+  - '\bhealthy\b'
+  - '\bno (problem|issue|fault)s? (was |were )?(found|detected|seen)'

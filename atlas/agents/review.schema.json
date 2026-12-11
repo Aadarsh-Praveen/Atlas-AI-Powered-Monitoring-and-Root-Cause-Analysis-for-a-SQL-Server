@@ -1,0 +1,23 @@
+{
+  "$comment": "atlas/agents/review.schema.json, version 1.0. The Auditor's verdict on a proposed diagnosis (the input schema of submit_review). send_back needs at least one objection (checked in code).",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["verdict", "objections", "summary"],
+  "properties": {
+    "verdict": {"type": "string", "enum": ["approve", "send_back"]},
+    "objections": {
+      "type": "array", "maxItems": 8,
+      "items": {
+        "type": "object", "additionalProperties": false, "required": ["about", "issue", "to_fix"],
+        "properties": {
+          "about": {"type": "string",
+                    "enum": ["unsupported_claim", "misquoted_evidence", "unshown_link", "alternative_not_ruled_out",
+                             "fix_does_not_match_cause", "confidence", "other"]},
+          "issue": {"type": "string", "minLength": 10, "maxLength": 600, "description": "What's wrong, specifically."},
+          "to_fix": {"type": "string", "minLength": 10, "maxLength": 600, "description": "What would fix it."}
+        }
+      }
+    },
+    "summary": {"type": "string", "minLength": 20, "maxLength": 1200}
+  }
+}

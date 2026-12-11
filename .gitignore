@@ -96,6 +96,14 @@ observability/grafana/local/
 observability/grafana/placeholders/
 
 # ---------------------------------------------------------------------------
+# Atlas's MCP call audit (atlas/mcp/server.py): one JSON line per tool call,
+# arguments included. Kept on this machine; the investigation store has the record.
+# ---------------------------------------------------------------------------
+atlas/.audit/
+# Investigation reports (atlas investigate / show): regenerated from the store any time.
+atlas/reports/
+
+# ---------------------------------------------------------------------------
 # macOS and editors
 # Per-machine files that mean nothing to anyone else.
 # ---------------------------------------------------------------------------

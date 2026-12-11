@@ -19,6 +19,9 @@
     },
     "shutdownNotificationEmail": {
       "value": ""
+    },
+    "atlasSubnetPrefix": {
+      "value": "10.10.2.0/27"
     }
   }
 }

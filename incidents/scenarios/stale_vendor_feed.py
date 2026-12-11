@@ -21,9 +21,17 @@ check sees more than 36 hours.
 
 Detection ('status', Mac copy): the vendor's newest price change is more than
 24 hours old.
+
+Locally (SQL Server on localhost): there is no vendor-day workflow for the
+local vendor-pg; its prices only change when you run vendor/activity.py. So
+the local start just means "don't run it" (and wait, or start from data
+older than 36 hours), and the local revert is: run vendor/activity.py
+against the local vendor-pg, then the local ETL. The steps printed say so.
 """
 
 from framework import Context, Incident, Refused
+
+LOCAL_HOSTS = ("localhost", "127.0.0.1")
 
 VARIABLE = "VENDOR_ACTIVITY_ENABLED"
 FRESHNESS = "SELECT EXTRACT(EPOCH FROM (now() - max(updated_at))) / 3600 FROM supply.prices"
@@ -59,7 +67,23 @@ class StaleVendorFeed(Incident):
             value = conn.execute(FRESHNESS).fetchone()[0]
         return None if value is None else float(value)
 
+    @staticmethod
+    def _local(ctx: Context) -> bool:
+        """Local mode: SQL Server on this machine, so the vendor is the local vendor-pg."""
+        return ctx.settings.sql_host in LOCAL_HOSTS
+
     def start(self, ctx: Context) -> None:
+        if self._local(ctx):
+            def pause_local():
+                print("\n  Locally nothing updates vendor-pg on its own (no vendor-day workflow here): prices only\n"
+                      "  change when you run vendor/activity.py. So: DON'T run it from now on. The local feed goes\n"
+                      "  stale after 36 hours (or right away, if the local data is already older than that:\n"
+                      "  'status' shows its age).")
+                if input("  Type DONE to record the start: ").strip().upper() != "DONE":
+                    raise Refused("Not confirmed.")
+            ctx.do("pause the local vendor's updates: stop running vendor/activity.py (by hand)", pause_local)
+            return
+
         def pause():
             print(f"\n  In GitHub: repository -> Settings -> Secrets and variables -> Actions -> Variables ->\n"
                   f"  {VARIABLE} -> set it to: false   (create it if it doesn't exist)")
@@ -68,6 +92,16 @@ class StaleVendorFeed(Incident):
         ctx.do(f"pause the vendor's daily updates: set the GitHub variable {VARIABLE} to false (by hand)", pause)
 
     def revert(self, ctx: Context) -> None:
+        if self._local(ctx):
+            def resume_local():
+                print("\n  Locally, from the repo root:\n"
+                      "    python vendor/activity.py                                 # one vendor day: fresh prices in vendor-pg\n"
+                      "    server/etl/.venv/bin/python server/etl/run_etl.py         # the local ETL: should succeed again\n"
+                      "  (the first with the root .venv active; vendor/README.md and server/etl/README.md).")
+                input("  Press Enter when both have run: ")
+            ctx.do("resume the local vendor: run vendor/activity.py, then the local ETL (by hand)", resume_local)
+            return
+
         def resume():
             print(f"\n  In GitHub: set {VARIABLE} back to: true (or delete it), then Actions -> Vendor day ->\n"
                   "  Run workflow, so prices are fresh again. Then run the ETL job by hand on the VM.")

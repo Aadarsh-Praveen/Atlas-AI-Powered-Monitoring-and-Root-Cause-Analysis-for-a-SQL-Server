@@ -1,0 +1,10 @@
+# The evaluation's own environment (Phase 9, decision 1): separate from Atlas's and the injector's.
+# It runs Atlas and the injector as processes and reads Atlas's results from the store, read-only.
+# From the repo root:
+#   python3.12 -m venv incidents/eval/.venv
+#   incidents/eval/.venv/bin/pip install -r incidents/eval/requirements.txt
+#   incidents/eval/.venv/bin/python -m pytest incidents/eval/tests -q
+PyYAML>=6.0,<7                   # the scenario catalog
+psycopg[binary]>=3.3,<4          # reading results from the Atlas store (read-only)
+python-dotenv>=1.0,<2            # layered settings (tools/envconfig.py)
+pytest>=9.2,<10

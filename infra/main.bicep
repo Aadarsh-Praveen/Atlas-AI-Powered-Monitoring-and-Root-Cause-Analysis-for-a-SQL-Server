@@ -11,7 +11,8 @@
 //
 // What it builds, through modules (infra/modules/):
 //   network.bicep        NSG (1433 denied first; 443, 80, RDP-from-your-IP),
-//                        virtual network + subnet, static public IP with DNS label
+//                        virtual network + subnet, static public IP with DNS label;
+//                        optionally (Phase 7) the Atlas subnet and its 1433 rule
 //   vm.bicep             prod-sql-01: SQL Server 2022 Developer on Windows Server
 //                        2022, B2as_v2, UTC, OS disk + 64 GB data disk, boot diagnostics
 //   sql-vm.bicep         SQL IaaS Agent: SQL authentication, LOCAL connectivity
@@ -60,6 +61,9 @@ param dnsLabel string
 @description('Your public IP in CIDR form (e.g. 203.0.113.25/32); the only source allowed to RDP.')
 param rdpSourceAddressPrefix string
 
+@description('Phase 7: the Atlas Container Apps subnet, a /27 inside the VNet (e.g. 10.10.2.0/27). Empty (the default) = no Atlas subnet and no 1433 rule.')
+param atlasSubnetPrefix string = ''
+
 @description('Daily shutdown time, HHmm 24-hour, in UTC.')
 param shutdownTime string = '0100'
 
@@ -97,6 +101,7 @@ module network 'modules/network.bicep' = {
     vmName: vmName
     dnsLabel: dnsLabel
     rdpSourceAddressPrefix: rdpSourceAddressPrefix
+    atlasSubnetPrefix: atlasSubnetPrefix
   }
 }
 
@@ -168,3 +173,6 @@ output backupStorageAccountName string = backupStorage.outputs.storageAccountNam
 
 @description('Backup container URL: the SQL Server credential is named exactly this.')
 output backupContainerUrl string = backupStorage.outputs.containerUrl
+
+@description('Phase 7: the Atlas subnet\'s resource ID for the Container Apps environment (empty when atlasSubnetPrefix is empty).')
+output atlasSubnetId string = network.outputs.atlasSubnetId

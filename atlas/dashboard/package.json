@@ -1,0 +1,29 @@
+{
+  "name": "atlas-dashboard",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Atlas dashboard: Next.js (App Router, JavaScript). Incidents, diagnoses, human decisions, the Assistant. Talks to atlas-api from the server only.",
+  "scripts": {
+    "dev": "next dev --port ${PORT:-3002}",
+    "build": "next build",
+    "start": "next start --port ${PORT:-3002}",
+    "test": "vitest run",
+    "test:watch": "vitest"
+  },
+  "dependencies": {
+    "next": "^16.5.1",
+    "next-auth": "5.0.0-beta.32",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1"
+  },
+  "devDependencies": {
+    "@testing-library/dom": "^10.4.2",
+    "@testing-library/react": "^16.3.3",
+    "@vitejs/plugin-react": "^6.3.1",
+    "jsdom": "^31.2.0",
+    "vitest": "^5.1.2"
+  },
+  "engines": {
+    "node": "24.x"
+  }
+}

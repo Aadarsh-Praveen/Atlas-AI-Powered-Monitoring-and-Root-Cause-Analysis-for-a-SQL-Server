@@ -13,7 +13,7 @@ because GitHub would show a `.github/README.md` on the repo's front page instead
 
 | Workflow | What it does | Obeys the kill switch |
 |---|---|---|
-| `vm-schedule.yml` | Starts or deallocates `prod-sql-01` (OIDC sign-in to Azure, no stored secret), with a **time guard** (below). Business hours are moving to Azure Logic Apps (`infra/vm-schedule-logic-apps.md`); **temporarily** it still runs on its 13:00/23:00 schedule until those are verified, then it's manual only | **No**: the VM keeps its hours while traffic is paused |
+| `vm-schedule.yml` | Starts or deallocates `prod-sql-01` (OIDC sign-in to Azure, no stored secret), with a **time guard** (below). **Manual only** (maintenance): business hours are run by Azure Logic Apps since 2026-12-01 (`infra/vm-schedule-logic-apps.md`) | **No**: the VM keeps its hours while traffic is paused |
 | `shoppers.yml` | Playwright shoppers against the storefront (`shoplite/traffic/shoppers/`) | Yes |
 | `load.yml` | Locust background load on the API, following the daily curve (`shoplite/traffic/load/`) | Yes |
 | `restock.yml` | Nightly "receive a shipment": tops up low stock through `POST /api/admin/restock` | Yes |
@@ -27,12 +27,12 @@ winter (EST), so every local time below moves an hour twice a year.
 | When (UTC, Mon–Fri) | Boston, summer (EDT) | Boston, winter (EST) | What |
 |---|---|---|---|
 | 12:00 (**every day**) | 8:00 AM | 7:00 AM | `vendor-day`: the vendor's daily changes (weekends included: the vendor keeps working while ShopLite's VM is off) |
-| 13:00 | 9:00 AM | 8:00 AM | **Start** the VM: Logic App `logic-shoplite-vm-start` (temporarily also `vm-schedule`) |
+| 13:00 | 9:00 AM | 8:00 AM | **Start** the VM: Azure Logic App `logic-shoplite-vm-start` (not a workflow) |
 | :10, :30, :50 from 13:10 to 22:50 | 9:10 AM–6:50 PM | 8:10 AM–5:50 PM | `shoppers`: 2 shoppers for 5 minutes |
 | :35 from 13:35 to 22:35 | 9:35 AM–6:35 PM | 8:35 AM–5:35 PM | `load`: a 10-minute Locust session |
 | Fridays 16:00 and 17:00 | 12:00 and 1:00 PM | 11:00 AM and 12:00 PM | `load`: the session that lands at 12:00 Boston hits the **flash sale** (12:00–12:20) |
 | 22:30 | 6:30 PM | 5:30 PM | `restock`: receive a shipment (Phase 4 moved it from 22:45, so it lands before SQL Server's 22:45 and final 22:50 log backups even when GitHub starts it late) |
-| 23:00 | 7:00 PM | 6:00 PM | **Deallocate** the VM: Logic App `logic-shoplite-vm-deallocate` (temporarily also `vm-schedule`) |
+| 23:00 | 7:00 PM | 6:00 PM | **Deallocate** the VM: Azure Logic App `logic-shoplite-vm-deallocate` (not a workflow) |
 | 04:00 (every day) | 12:00 AM | 11:00 PM | Not a workflow: the VM's own Azure auto-shutdown, a safety net if the 23:00 deallocate fails |
 
 Weekends: the VM stays off and no traffic runs; only `vendor-day` runs.
@@ -66,8 +66,7 @@ A repository **variable** (Settings → Secrets and variables → Actions → **
   maintenance, deployments, and incident experiments.
 
 It doesn't affect the VM's hours. To keep the VM off as well, **disable the Logic App
-`logic-shoplite-vm-start`** (`infra/vm-schedule-logic-apps.md`; and, while it still has a schedule,
-the `vm-schedule` workflow).
+`logic-shoplite-vm-start`** (`infra/vm-schedule-logic-apps.md`).
 
 ## The vendor's switch: `VENDOR_ACTIVITY_ENABLED`
 
@@ -138,8 +137,8 @@ Open a run from the Actions tab:
 
 **GitHub disables scheduled workflows in a public repository when the repository has had no activity
 for 60 days** (no commits, roughly). It emails a warning beforehand. Manual runs still work, but
-nothing runs on its schedule (no traffic, no restock; and while `vm-schedule` still has a schedule,
-no GitHub VM start or stop) until you switch them back on. The Logic Apps aren't affected.
+nothing runs on its schedule (no traffic, no restock) until you switch them back on. The VM's hours
+aren't affected: they're the Logic Apps'.
 
 To re-enable them: **Actions** tab → select the workflow on the left → the banner says it was
 disabled → **Enable workflow**. Do it for each of `vm-schedule`, `shoppers`, `load`, `restock`, and

@@ -1,0 +1,19 @@
+# What `docker build -f atlas/Dockerfile .` may see. Docker reads <Dockerfile>.dockerignore
+# next to the Dockerfile in place of the root .dockerignore.
+# An allow-list: ignore everything, then let back in only what the image needs.
+*
+!atlas/
+!tools/envconfig.py
+!knowledge/
+
+# ...and, inside those, never these (later lines win):
+**/.env
+**/.env.*
+**/.venv
+**/__pycache__
+**/*.pyc
+atlas/.audit
+atlas/reports
+atlas/tests
+atlas/dashboard
+atlas/setup

@@ -1,0 +1,24 @@
+{
+  "$comment": "The Assistant's answer (Phase 8, A4), schema 1.0. Every citation must resolve: a stored step of an investigation in scope, a knowledge file, or a past investigation (atlas/agents/assistant.py checks).",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["answer", "citations", "unknowns"],
+  "properties": {
+    "answer": {"type": "string", "minLength": 1, "maxLength": 4000},
+    "citations": {
+      "type": "array",
+      "maxItems": 20,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["kind", "ref"],
+        "properties": {
+          "kind": {"enum": ["step", "knowledge", "memory"]},
+          "ref": {"type": "string", "minLength": 1, "maxLength": 300},
+          "note": {"type": "string", "maxLength": 300}
+        }
+      }
+    },
+    "unknowns": {"type": "array", "maxItems": 10, "items": {"type": "string", "maxLength": 300}}
+  }
+}

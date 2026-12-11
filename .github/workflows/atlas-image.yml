@@ -1,0 +1,139 @@
+# .github/workflows/atlas-image.yml: build Atlas's image and push it to Azure Container
+# Registry (Phase 7, B4; decision 16).
+#
+# One image for both atlas-api (the Container App) and atlas-worker (the scheduled
+# Container Apps Job): atlas/Dockerfile, built from the repo root.
+#
+# When: a push to main that changes atlas/, knowledge/ (the image carries the runbooks
+# Atlas reads), tools/envconfig.py, or this file; or by hand (Actions -> Atlas image ->
+# Run workflow).
+#
+# It BUILDS AND PUSHES ONLY. Moving atlas-api and the job to the new image is a
+# deliberate step you take (atlas/setup/azure-hosting.md, "Deploy a new image"), so a
+# push to main never changes what's running.
+#
+# Tags: the commit SHA (what you deploy: exact and never reused) and latest.
+#
+# Sign-in: OpenID Connect, as in vm-schedule.yml, but as its OWN identity,
+# id-github-atlas, whose only role is AcrPush on the registry (it can't touch the VM;
+# the VM identity can't push images). No registry password is stored in GitHub.
+#
+# Settings (GitHub -> Settings -> Secrets and variables -> Actions):
+#   secret   ATLAS_IMAGE_CLIENT_ID    id-github-atlas's client ID
+#   secret   AZURE_TENANT_ID, AZURE_SUBSCRIPTION_ID   (already there for vm-schedule.yml)
+#   variable ATLAS_ACR_NAME           the registry's name (without .azurecr.io)
+
+name: Atlas image
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "atlas/**"
+      - "knowledge/**"
+      - "tools/envconfig.py"
+      - ".github/workflows/atlas-image.yml"
+  workflow_dispatch:
+
+permissions:
+  id-token: write               # request the OIDC token for Azure sign-in
+  contents: read
+
+concurrency:
+  group: atlas-image            # one build at a time; a newer push waits, it isn't cancelled
+  cancel-in-progress: false
+
+env:
+  IMAGE: atlas
+
+jobs:
+  # The unit tests first: a broken commit never becomes an image.
+  # Unit tests only (no .env, no database, no model); integration tests are run by hand.
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+
+      # pyodbc's wheel needs the unixODBC library to import (the SQL driver itself isn't needed:
+      # unit tests never connect).
+      - name: Install unixODBC
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends unixodbc
+
+      - name: Install Atlas's packages
+        run: pip install -r atlas/requirements.txt
+
+      - name: Unit tests
+        run: python -m pytest atlas/tests -m "not integration" -q
+
+  image:
+    needs: test
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Check the settings
+        env:
+          ACR_NAME: ${{ vars.ATLAS_ACR_NAME }}
+          CLIENT_ID: ${{ secrets.ATLAS_IMAGE_CLIENT_ID }}
+        run: |
+          if [ -z "$ACR_NAME" ] || [ -z "$CLIENT_ID" ]; then
+            echo "::error::Set the ATLAS_ACR_NAME variable and the ATLAS_IMAGE_CLIENT_ID secret (atlas/setup/azure-hosting.md)."
+            exit 1
+          fi
+
+      - name: Sign in to Azure (OIDC, no stored password)
+        uses: azure/login@v3
+        with:
+          client-id: ${{ secrets.ATLAS_IMAGE_CLIENT_ID }}
+          tenant-id: ${{ secrets.AZURE_TENANT_ID }}
+          subscription-id: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
+
+      # docker/login-action's documented OIDC route for ACR: a short-lived ACR token from the
+      # Azure sign-in, masked in the log, used as the password of the all-zeros user.
+      - name: Get a registry token
+        id: acr
+        env:
+          ACR_NAME: ${{ vars.ATLAS_ACR_NAME }}
+        run: |
+          token=$(az acr login --name "$ACR_NAME" --expose-token --output tsv --query accessToken)
+          echo "::add-mask::$token"
+          echo "token=$token" >> "$GITHUB_OUTPUT"
+
+      - name: Log in to the registry
+        uses: docker/login-action@v4
+        with:
+          registry: ${{ vars.ATLAS_ACR_NAME }}.azurecr.io
+          username: 00000000-0000-0000-0000-000000000000
+          password: ${{ steps.acr.outputs.token }}
+
+      - uses: docker/setup-buildx-action@v4
+
+      - name: Build and push
+        uses: docker/build-push-action@v7
+        with:
+          context: .
+          file: atlas/Dockerfile          # atlas/Dockerfile.dockerignore limits what the build sees
+          platforms: linux/amd64          # what Container Apps runs
+          push: true
+          tags: |
+            ${{ vars.ATLAS_ACR_NAME }}.azurecr.io/${{ env.IMAGE }}:${{ github.sha }}
+            ${{ vars.ATLAS_ACR_NAME }}.azurecr.io/${{ env.IMAGE }}:latest
+
+      - name: Summary
+        if: success()
+        env:
+          REF: ${{ vars.ATLAS_ACR_NAME }}.azurecr.io/${{ env.IMAGE }}:${{ github.sha }}
+        run: |
+          {
+            echo "### Atlas image pushed"
+            echo ""
+            echo "\`$REF\`"
+            echo ""
+            echo "Not deployed yet: see atlas/setup/azure-hosting.md, \"Deploy a new image\"."
+          } >> "$GITHUB_STEP_SUMMARY"

@@ -2,8 +2,8 @@
 
 `.github/workflows/vm-schedule.yml` starts and deallocates `prod-sql-01` **on demand** (maintenance; its
 time guard is in `.github/workflows/README.md`). The VM's **business hours** are run by two Azure Logic
-Apps (`infra/vm-schedule-logic-apps.md`), because GitHub's scheduler can be hours late; until those are
-verified the workflow also keeps its 13:00/23:00 schedule. It signs in to Azure with
+Apps (`infra/vm-schedule-logic-apps.md`) since 2026-12-01, because GitHub's scheduler can be hours
+late; the workflow is manual only. It signs in to Azure with
 **OpenID Connect (OIDC)** through a **user-assigned managed identity**, so **no Azure password, key,
 or client secret is stored in GitHub**, and the identity can do exactly one thing: start, deallocate,
 and read **that one VM**.

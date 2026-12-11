@@ -1,0 +1,122 @@
+# incidents/eval/scenarios.yml: what Phase 9 runs Atlas against (docs/phase-9-evaluation.md, A2).
+# Part of the ANSWER KEY's side of the house: under incidents/, never knowledge/, never given to Atlas.
+#
+# Per incident:
+#   local          auto: the runner does everything | assisted: it pauses for a person (api-fault asks
+#                  for an API restart) | prod-only: not reproducible locally (production subset only)
+#   minutes        how long the injector keeps the incident up (must cover warm-up + investigation)
+#   warmup         minutes between injection and starting Atlas (the symptom must be visible by then)
+#   window         minutes Atlas looks back from the moment it starts
+#   after_start    optional step the runner takes after injecting (run_etl: the local ETL, so the feed fails)
+#   alert          the alert rule that fires for it (a synthetic common-schema alert run), if any
+#   phrasings      what a user or an alert would say: the EFFECT, never the cause (checked by catalog.py)
+#
+# Controls: nothing is injected; the right answer is "no fault found" (or a low-confidence answer that
+# names no cause).
+
+incidents:
+  blocking-chain:
+    local: auto
+    minutes: 25
+    warmup: 5
+    window: 30
+    alert: shoplite-sql-blocking
+    phrasings:
+      - "Checkout is slow and some shoppers see errors."
+      - "Product pages are timing out for customers."
+      - "Shoppers say the basket hangs when they add items."
+
+  missing-index:
+    local: auto
+    minutes: 30
+    warmup: 6
+    window: 30
+    alert: shoplite-api-latency
+    phrasings:
+      - "Product pages have become slow."
+      - "Browsing the shop feels sluggish since this afternoon."
+
+  plan-regression:
+    local: auto
+    minutes: 30
+    warmup: 6
+    window: 30
+    phrasings:
+      - "The sales report takes much longer than it used to."
+      - "Admin reports are painfully slow today."
+
+  deadlock-storm:
+    local: auto
+    minutes: 25
+    warmup: 6
+    window: 30
+    alert: shoplite-sql-deadlocks
+    phrasings:
+      - "A scheduled background task keeps failing and retrying."
+      - "Intermittent errors from a background process every few minutes."
+
+  log-growth:
+    local: auto
+    minutes: 40
+    warmup: 12
+    window: 45
+    alert: shoplite-sql-log-full
+    phrasings:
+      - "Disk usage on the database server keeps climbing."
+      - "The database seems to be running out of space."
+
+  failed-job:
+    local: auto
+    minutes: 25
+    warmup: 4
+    window: 30
+    alert: shoplite-sql-job-failed
+    phrasings:
+      - "The reporting numbers haven't updated today."
+      - "The sales dashboard still shows yesterday's figures."
+
+  vendor-schema-change:
+    local: auto
+    minutes: 45
+    warmup: 3
+    window: 30
+    after_start: run_etl
+    alert: shoplite-ops-etl-failed
+    phrasings:
+      - "Today's supplier prices didn't load."
+      - "Product costs look out of date this morning."
+
+  api-fault:
+    local: assisted
+    minutes: 30
+    warmup: 5
+    window: 30
+    alert: shoplite-api-error-rate
+    phrasings:
+      - "Search results are slow and sometimes fail."
+      - "Searching the shop returns errors now and then."
+
+  cpu-exhaustion:
+    local: prod-only
+    minutes: 120
+    warmup: 60
+    window: 90
+    phrasings:
+      - "The whole site got slow this afternoon."
+      - "Everything is sluggish, not just one page."
+
+  stale-vendor-feed:
+    local: prod-only
+    minutes: 1          # lasts until reverted; production subset only (days, not minutes)
+    warmup: 0
+    window: 120
+    phrasings:
+      - "Supplier price changes stopped appearing."
+      - "Prices haven't moved in days."
+
+controls:
+  window: 30
+  phrasings:
+    - "The site feels slow today."
+    - "A customer says checkout seemed slow earlier."
+    - "Can you check the database is healthy?"

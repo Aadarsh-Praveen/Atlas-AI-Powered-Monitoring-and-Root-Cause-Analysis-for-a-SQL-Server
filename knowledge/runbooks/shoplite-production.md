@@ -2,10 +2,11 @@
 
 How ShopLite runs in production, how to operate it day to day, and what to check when something looks
 wrong. Written in Phase 2, extended in Phase 4 (jobs, backups and restores, the vendor feed, ReportingDB,
-Extended Events) and Phase 5 (monitoring, alerts, the collector, dashboards, game days); the first
-document in `knowledge/`. Atlas reads it from Phase 7 onward.
+Extended Events), Phase 5 (monitoring, alerts, the collector, dashboards) and Phase 6
+(Atlas itself, section 23); the first document in `knowledge/`. Atlas reads it (its knowledge tools
+search `knowledge/` only) from Phase 6 onward.
 
-**Last verified against the real setup:** _(fill in the date after Phase 2, Part C6)_ · Phase 4 sections (13–17): _(fill in after Phase 4, Part C4)_ · Phase 5 sections (18–22): _(fill in after Phase 5, Part C4)_
+**Last verified against the real setup:** _(fill in the date after Phase 2, Part C6)_ · Phase 4 sections (13–17): _(fill in after Phase 4, Part C4)_ · Phase 5 sections (19–22): _(fill in after Phase 5, Part C4)_
 
 ---
 
@@ -53,7 +54,7 @@ the vendor ETL, and the ReportingDB refreshes (sections 13–17).
 | 443 | Internet | HTTPS to Caddy, which forwards to the API | NSG `Allow-HTTPS-Inbound` (110), Windows Firewall rule "ShopLite - HTTPS in (443)" |
 | 80 | Internet | Let's Encrypt challenges; everything else redirects to 443 | NSG `Allow-HTTP-Inbound` (120), Windows Firewall rule "ShopLite - HTTP in (80)" |
 | 3389 | The owner's IP only | Remote Desktop | NSG `Allow-RDP-From-Owner` (130) |
-| 1433 | **Nobody outside the VM** | SQL Server | NSG `Deny-SQL-Inbound` (**100**, checked first), SQL connectivity LOCAL, Windows Firewall block rule "ShopLite - Block SQL from outside (1433)" |
+| 1433 | **Nobody outside the VM**, with **one documented exception**: Atlas's subnet `snet-atlas` (`10.10.2.0/27`, Phase 7), for the read-only `atlas_reader` login | SQL Server | NSG `Deny-SQL-Inbound` (**100**, checked first) after `Allow-SQL-From-Atlas-Subnet` (**90**: source `snet-atlas` only); SQL connectivity LOCAL in the SQL VM resource; Windows Firewall block rule "ShopLite - Block SQL from outside (1433)" (every remote address except `snet-atlas`) and allow rule "ShopLite - SQL from Atlas subnet (1433)". All in code: `infra/modules/network.bicep` (`atlasSubnetPrefix`), `server/vm-setup/04-configure-firewall.ps1 -AtlasSubnet` |
 | 8000 | **Nobody outside the VM** | The API, for Caddy only | Uvicorn binds to 127.0.0.1; no NSG or firewall rule allows it |
 | 2019 | Nobody outside the VM | Caddy's admin API | Bound to localhost by default |
 
@@ -76,6 +77,7 @@ Secret **values** are in the owner's password manager, never in Git or in this d
 | prod-sql-01's managed identity (Phase 5) | The collector, to Log Analytics | System-assigned; **Monitoring Metrics Publisher** on `dcr-shoplite-sql` and `dcr-shoplite-ops` only. No secret anywhere. |
 | `app-shoplite-collector-adx` app registration (Phase 5) | The collector, to ADX | ADX **ingestor** on `shoplite` (and `shoplite_dev`). Secret in the collector's `.env` (`ADX_APP_SECRET`). **Secret expires: _(fill in)_.** ADX lists it as the raw `aadapp=…` string (normal on the free cluster). |
 | `app-shoplite-grafana` app registration (Phase 5) | Grafana Cloud | ADX **Viewer** on `shoplite` and `shoplite_dev`, **Log Analytics Reader** on `law-shoplite-prod`, **Monitoring Reader** on `prod-sql-01`. **Both** the first two are needed: Log Analytics runs `adx()` as the caller. Secret stored in Grafana's one data source. **Secret expires: _(fill in)_.** |
+| `atlas_reader` (Phase 6) | Atlas's SQL Server tools | Read-only: `shoplite_monitor`'s grants plus `VIEW DEFINITION` on SalesDB and ReportingDB (structure, never rows). Password in the root `.env` locally (`ATLAS_READER_PASSWORD`); identical to the value given to `atlas/sql/001_atlas_reader_login.sql`. Sessions show as program `Atlas/…`. |
 | The Logic Apps' identities (Phase 5) | `logic-shoplite-vm-start`, `logic-shoplite-vm-deallocate` | System-assigned; **ShopLite VM Operator** on `prod-sql-01` only (section 4). No secret anywhere. |
 | Application Insights connection string (Phase 5) | The API | `APPLICATIONINSIGHTS_CONNECTION_STRING` in the API `.env`. Lets anyone holding it send data into `appi-shoplite-prod`: treated as a secret. |
 
@@ -88,8 +90,8 @@ The VM keeps **business hours** (Phase 3), all times UTC, Monday to Friday:
 
 | UTC | Boston, summer / winter | What | By |
 |---|---|---|---|
-| 13:00 | 9 AM / 8 AM | **Start** | Azure Logic App `logic-shoplite-vm-start` (its own managed identity). _Temporarily also GitHub `vm-schedule.yml` until the Logic Apps are verified; Logic Apps in charge since: (fill in the date)_ |
-| 23:00 | 7 PM / 6 PM | **Deallocate** | Azure Logic App `logic-shoplite-vm-deallocate` (temporarily also `vm-schedule.yml`) |
+| 13:00 | 9 AM / 8 AM | **Start** | Azure Logic App `logic-shoplite-vm-start` (its own managed identity). **Logic Apps in charge since 2026-12-01** (first scheduled runs: start 13:00:00 UTC, deallocate 23:00 UTC, both Succeeded); GitHub `vm-schedule.yml` is manual only |
+| 23:00 | 7 PM / 6 PM | **Deallocate** | Azure Logic App `logic-shoplite-vm-deallocate` |
 | 04:00 (daily) | 12 AM / 11 PM | **Safety-net shutdown** if the 23:00 deallocate failed | Azure auto-shutdown `shutdown-computevm-prod-sql-01` (production's value; the Bicep default is 01:00) |
 
 **Why Azure and not GitHub:** on Monday 2026-11-23 GitHub's scheduler ran `vm-schedule`'s 13:00 start
@@ -387,7 +389,11 @@ generated is committed), run it, re-import `observability/grafana/local/`.
 - **Never run `apply_schema.py` against production again.** Script 001 drops and recreates SalesDB.
 - **Don't edit code on the VM.** Change it on the Mac, push, and deploy. `deploy.ps1` refuses to run
   over local changes.
-- **Don't open port 1433 or 8000** in the NSG or Windows Firewall, for any reason.
+- **Don't open port 1433 or 8000** in the NSG or Windows Firewall, for any reason. The **single
+  exception** is Atlas's subnet `snet-atlas` (`10.10.2.0/27`) on 1433, defined in code (section 2) and
+  changed only through `network.bicep` and `04-configure-firewall.ps1`, in a maintenance window, with the
+  three checks of `atlas/setup/azure-hosting.md` section 10.3 afterwards (refused from the internet and
+  from `snet-sql`'s neighbours, accepted only from `snet-atlas`). No other source, ever.
 - **Restart the API with `restart-api.ps1`**, never a bare `Restart-Service`, so leftovers can't keep
   serving old settings.
 - **`git pull` on the VM before copying any service file** (`shoplite-api.xml`, `caddy.xml`) into
@@ -402,8 +408,6 @@ generated is committed), run it, re-import `observability/grafana/local/`.
   refuses after the first successful ETL run anyway.
 - **Never point a local collector at the production ADX database** (`shoplite`): local tests use
   `shoplite_dev` (Phase 5).
-- **Problems are caused on purpose only through the incident injector, on a game day** (section 18):
-  never by hand.
 
 ## 12. Simulated traffic (Phase 3)
 
@@ -422,8 +426,7 @@ the VM. Details: `.github/workflows/README.md`.
 
 Set the repository variable **`TRAFFIC_ENABLED`** to `false` (Settings → Secrets and variables →
 Actions → Variables). Shoppers, load, and restock then show as **skipped**. The VM's hours keep
-running; if the VM should stay off, **disable the Logic App `logic-shoplite-vm-start`** (and, while it
-still has a schedule, the `vm-schedule` workflow). Expect the alert `traffic-shoppers-missing` while
+running; if the VM should stay off, **disable the Logic App `logic-shoplite-vm-start`**. Expect the alert `traffic-shoppers-missing` while
 traffic is paused in business hours. **Pause traffic before
 maintenance, deployments, and incident experiments**, and set it back to `true` afterwards.
 
@@ -749,45 +752,6 @@ Is it running? `SELECT name FROM sys.dm_xe_sessions WHERE name = 'ShopLite_Diagn
 row. If not, `ALTER EVENT SESSION ShopLite_Diagnostics ON SERVER STATE = START;`, and check that
 `F:\XE` exists and `NT SERVICE\MSSQLSERVER` can write to it (`server\jobs\01-prepare-server.ps1`).
 
-## 18. Game days (Phase 5)
-
-A game day causes problems in production **on purpose**, one at a time, to check that monitoring
-notices them and that the response works. The incidents, their tooling, and their safety rules are
-described in `incidents/README.md` (outside `knowledge/` on purpose: this runbook doesn't list them,
-and records no answers).
-
-### Before
-
-- [ ] A weekday, **between 13:30 and 22:30 UTC** (the injector refuses outside that window).
-- [ ] `TRAFFIC_ENABLED` is `true` and shoppers are active (the Overview dashboard shows requests).
-- [ ] Everything is healthy beforehand: no alert firing, collector heartbeat current, no failed jobs
-      today (sections 5 and 13).
-- [ ] `python incidents/injector.py status` reports nothing active and nothing left over.
-- [ ] Open the Grafana Overview dashboard and your email.
-
-### During
-
-- **One incident at a time.** Always a `--dry-run` first, then the real run.
-- Note the **start time**, then the time each **alert email** arrives, and what the dashboards show.
-- Don't fix the problem by hand while it's running: the injector reverts it at its deadline, or press
-  **Ctrl+C** to revert early. (Practising the fix belongs to later phases, with Atlas.)
-- If anything unexpected happens (real customers affected beyond the plan, data looking wrong), press
-  Ctrl+C at once, run `revert`, and investigate.
-
-### After each incident
-
-- [ ] The injector printed "Reverted"; `status` shows nothing left over.
-- [ ] Every alert that fired has **resolved** (stateful alerts send a "Resolved" email).
-- [ ] The ground truth has a `-start.json` and an `-end.json` for it in the ground-truth container.
-- [ ] Record the result in **`incidents/game-days.md`**, not here: a log of what was injected when is
-      part of the answer key, so it stays outside `knowledge/`.
-
-### After a crash or VM shutdown mid-incident
-
-Run `python incidents/injector.py status` (on the VM, and on the Mac for vendor-side incidents), then
-`revert` for anything it reports. Persistent changes stay until reverted; session-based ones end with
-their session.
-
 ## 19. Monitoring: how it fits together (Phase 5)
 
 ```
@@ -923,3 +887,140 @@ there but works in the ADX web UI, cross-service queries are the problem: use AD
 
 All times are UTC; nights and weekends are empty on purpose. ADX panels lag about 5 minutes (the
 Overview's "now" figures come from Log Analytics for that reason).
+
+## 23. Atlas (Phases 6–7)
+
+Atlas investigates problems on this server and recommends fixes; **a person decides and applies them**.
+Since Phase 7 it runs **in Azure**, woken by alerts, as a **team** (commander, database, operations,
+data-feed and telemetry specialists, auditor, scribe). The command line on the owner's Mac stays for
+local runs (`atlas/README.md`).
+
+| What | Where |
+|---|---|
+| The model | Claude Sonnet 5.5 on Foundry: resource `foundry-ai-atlas`, project `atlas`, resource group `rg-atlas`; deployment **`claude-sonnet-5-5`, Global Standard, 50,000 tokens/min and 50 requests/min** (sign-in check passed 2026-12-09; quota needed a pay-as-you-go subscription, zero on the free trial). Entra sign-in, no API key (`atlas/setup/foundry.md`) |
+| The store | Neon project `atlas-store` (AWS US East 2): branch `dev` for local runs, `production` for hosted Atlas; database `neondb`; migrations in `atlas/common/store/migrations/` (001–004; `atlas/setup/neon-store.md`). It is also the **queue** |
+| Its SQL login | `atlas_reader` (section 3), from `snet-atlas` only (section 2) |
+| Its tools | `atlas/mcp/tools/` (28 tools, grouped: SQL Server live, history, schema, operations; ADX and Log Analytics KQL; the vendor; `knowledge/`; incident memory; the capacity forecast). Locally through the MCP server, hosted in process, the same checks and audit |
+| Its reports | Hosted: the read API, `GET /investigations/<id>/report`. Locally: `atlas/reports/<id>.md` (`atlas show <id>`) |
+| Monthly budget alert | on `rg-atlas`: **_(fill in the amount)_** |
+
+### Hosted Atlas (Phase 7)
+
+Built from `atlas/setup/azure-hosting.md`; region North Central US, resource group `rg-atlas`, tags
+`project=atlas env=prod app=atlas`.
+
+| Piece | What it is |
+|---|---|
+| `ca-atlas-api` | Container App (external ingress, 0–1 replicas): `POST /alerts` (the action group's secure webhook), the read API (`/incidents`, `/investigations`, `…/<id>`, `…/<id>/report`, bearer token), `/health`. Queues; never investigates |
+| `job-atlas-worker` | Scheduled Container Apps Job, **`*/15 13-22 * * 1-5` UTC**, 30-minute timeout: `python -m atlas.api.worker --drain` (investigate until the queue is empty, one at a time) |
+| `cae-atlas` | The Container Apps environment (workload profiles), in `vnet-shoplite-prod`'s subnet `snet-atlas`; brings a static public IP and a Standard Load Balancer (the costly part) |
+| Registry | Azure Container Registry, Basic: **_(fill in the name)_**. Images `atlas:<commit-sha>`, built by **Actions → Atlas image** (no deployment) |
+| Identities | `id-atlas` (runtime: AcrPull, Log Analytics Reader on `law-shoplite-prod`, Cognitive Services User on `foundry-ai-atlas`); `id-github-atlas` (the workflow: AcrPush only) |
+| App registrations | `app-atlas-reader` (ADX Viewer on `shoplite` only; **secret expires: _(fill in)_**); `app-atlas-webhook` (the secure webhook's audience, role `ActionGroupsSecureWebhook`) |
+| The webhook | Action group `ag-shoplite-email`: the email, plus the secure webhook `atlas-api`. Token claims confirmed: **_(fill in the date, or "fallback: query-string token" and why)_** |
+| Monthly cost (calculator, 2026-12-11) | About **$27/month if left running** (Standard Load Balancer ~$18, static IP ~$3–4, ACR Basic $5, Container Apps within the free grant). **Run on demand:** the environment exists only for production sessions, game days and the demo; between them only ACR (~$5) remains |
+
+**Which alerts wake it:** Sev2, plus `shoplite-sql-blocking`, `shoplite-sql-deadlocks`,
+`shoplite-ops-etl-failed`, `shoplite-sql-job-failed` (`ATLAS_WAKE_SEVERITIES`, `ATLAS_WAKE_RULES`). The
+Sev1 cost alerts stay email-only. One open incident per alert rule: a repeat firing attaches to it; a
+retried delivery counts once; a Resolved alert updates the incident and never starts an investigation.
+
+**When it investigates:** at most 15 minutes after an alert, during the VM's business hours (the job's
+schedule). An incident whose run was stopped twice (for example by the 30-minute timeout) is marked
+**incomplete** instead of being retried again.
+
+**The kill switch:** `az containerapp job update -g rg-atlas -n job-atlas-worker --set-env-vars ATLAS_WORKER_ENABLED=false`
+(runs exit at once; alerts keep being queued). Back on: `=true`.
+
+**Deploying a new version:** Actions → Atlas image (runs on every push to `main` touching `atlas/`,
+`knowledge/`, `tools/envconfig.py`), then the two `--image` commands in the guide's "Deploy a new
+image". New store migrations go to `production` first.
+
+**On demand (decided 2026-12-11):** create the environment before a production session, game day or the
+demo (guide section 13, "Recreate", about 20 minutes), and tear it down afterwards (section 13; remove the
+webhook action first). While it's down: alerts are email-only, nothing is queued, and the hosted dashboard
+shows "atlas-api is unreachable". Check it's gone: `az resource list --tag app=atlas -o table` shows no
+environment, app or job.
+
+### The dashboard (Phase 8)
+
+Where a person reads Atlas's work and records decisions (`atlas/dashboard/README.md`). It changes
+nothing: decisions are records; "Investigate now" queues work for Atlas.
+
+| What | Where |
+|---|---|
+| Production | Vercel project **_(fill in the name and domain)_**, root `atlas/dashboard`, Node 24 (`atlas/setup/vercel-dashboard.md`) |
+| Locally | `npm run dev` in `atlas/dashboard`: http://localhost:3002 (`PORT=` for another), with atlas-api on 8001 |
+| Sign-in | Entra app `app-atlas-dashboard` (single tenant); **client secret expires: _(fill in)_**. Allowed: the object IDs in `ATLAS_ALLOWED_OBJECT_IDS` (not emails), checked on every request |
+| Its access to atlas-api | `ATLAS_READ_TOKEN` (reads) and `ATLAS_WRITE_TOKEN` (decisions, "Investigate now", chat; the API records the signed-in person as "who"), held only by the dashboard's server |
+| The Assistant | Runs in atlas-api: stored investigations, `knowledge/`, memory; **no live data**. Per answer $0.10 and 90 s, per conversation $0.50 (`ATLAS_CHAT_*`); prompt `assistant-1.0`; every turn stored |
+| "Investigate now" | At most 5 per UTC day (`ATLAS_MANUAL_PER_DAY`); picked up by the next weekday job run |
+
+**Decisions** (approve fix, reject fix, mark as applied, resolved without action) are stored with who
+and when; a rejection needs a reason and "applied" a note. They never change the incident's status:
+the status is what Atlas concluded, the decision what a person did.
+
+**Next.js update:** a security release was announced for **2026-12-15**: after it, update the
+dashboard (`npm install next@latest` in `atlas/dashboard`, `npm test`, commit the lock file, Redeploy).
+
+| The dashboard says | Likely cause |
+|---|---|
+| Back on `/signin`: "This account isn't allowed" | The account's object ID isn't in `ATLAS_ALLOWED_OBJECT_IDS`, or it's from another tenant |
+| "atlas-api is unreachable" | atlas-api isn't running (locally: port 8001), or `ATLAS_API_URL` is wrong |
+| "… ATLAS_READ_TOKEN is not set" / `unauthorized` | The dashboard's token differs from atlas-api's (both sides; Redeploy after changing on Vercel) |
+| Chat: "ran out of time" / "reached this message's budget" | The Assistant's limits: ask a narrower question |
+| Chat: "this conversation has spent its $0.50" | Start a new conversation |
+| "Investigate now": "… the limit is 5" | The daily cap (UTC); it resets at 00:00 UTC |
+
+### Budgets and limits
+
+**Per incident (the team, the default):** $2.00, 80 tool calls, 600,000 tokens, shared by every agent;
+per specialist question at most 15 tool calls and $0.40; the auditor's share $0.20, the scribe's $0.15
+(`ATLAS_TEAM_*`, `ATLAS_SPECIALIST_*`, `ATLAS_AUDITOR_MAX_COST_USD`, `ATLAS_SCRIBE_MAX_COST_USD`).
+**The single investigator** (`atlas investigate --single`, the Phase 9 baseline): 40 tool calls, 300,000
+tokens, $1.00 (`ATLAS_MAX_*`). Checked before every model call; when nearly spent, Atlas makes one final
+call asking for the diagnosis and marks it **incomplete**. Prices: `atlas/common/store/cost.py` (Sonnet
+5.5: $2 / $10 per million input / output tokens, read 2026-12-01).
+
+**Statuses:** **completed** (the auditor approved), **unreviewed** (still not approved after one
+send-back: the report lists the auditor's objections), **incomplete** (a budget, the model or a stopped
+run ended it), **failed**. The report's first lines say which.
+
+**Running an investigation locally** (from the repo root):
+`atlas/.venv/bin/python -m atlas investigate --symptom "..." --minutes 60` (or `--alert alert.json`;
+`--single` for the single investigator), then `... -m atlas show <id>` and `... -m atlas list`. Exit
+codes: 0 completed, 1 unreviewed or incomplete, 2 failure.
+
+**What Atlas can't do, by design:** write anything (its logins can't; its tools don't); read business
+rows (orders, customers: it sees structure and statistics, not data); read outside `knowledge/` (not
+the rest of the repository, not any storage account); exceed its budgets. Log Analytics is off for
+local runs (`ATLAS_LA_WORKSPACE_ID` empty): its data is production's. **Memory** of past incidents is
+kept per environment (`ATLAS_MEMORY=off` for evaluation runs).
+
+**Versions** stored with every investigation: the prompts (`atlas/agents/prompts/`: `investigator-1.3`;
+the team's `commander-1.1`, `specialist-1.0`, `auditor-1.0`, `scribe-1.0`) and the diagnosis schema
+(`atlas/agents/diagnosis.schema.json`, 1.1: evidence cites the tool call by its number, e.g. `#3`, shown
+at the top of each tool result). Change either only with a new version.
+
+**Rotate secrets:**
+- `atlas_reader`: run `atlas/sql/001_atlas_reader_login.sql` again with the new value (it resets the
+  password), then update `ATLAS_READER_PASSWORD` locally and the job's secret `reader-password`
+  (`az containerapp job secret set`).
+- `app-atlas-reader`: a new client secret in Entra ID, then the job's secret `adx-secret`; update the
+  expiry above.
+- The read token: a new value in `ca-atlas-api`'s secret `read-token` (`az containerapp secret set`),
+  then in whatever reads the API.
+
+| Atlas says | Likely cause |
+|---|---|
+| `ATLAS_FOUNDRY_RESOURCE is not set`, `401`, `403`, `404` from the model | `atlas/setup/foundry.md`, step 3's table; hosted: `id-atlas`'s Cognitive Services User role, `AZURE_CLIENT_ID` on the job |
+| `ATLAS_STORE_HOST is Neon's POOLED endpoint` | Copy the **direct** host (pooling off) |
+| `No price for model ...` | The deployment has another name: set `ATLAS_MODEL_ID` |
+| `SQL Server unreachable as atlas_reader` | The server or VM is off, the login is missing, or `ATLAS_READER_PASSWORD` differs from the login's. Hosted: also the three 1433 layers (section 2; the guide's 10.3 checks) |
+| `ADX's app registration is half configured` | Set all three `ATLAS_ADX_*` on the job, or none |
+| A tool `REFUSED: ...` in the report | Expected now and then: an argument out of range, a KQL query outside the allow-list, a tool that's off here. The agents adapt |
+| `INCOMPLETE (budget_...)` | The budget ran out first: read what it found; rerun locally with a narrower window or a higher `--max-cost` |
+| `UNREVIEWED` | The auditor's objections are in the report: read them before acting on the fix |
+| atlas-api log `webhook refused: …` | The caller check: the log line names the reason (and, for a refused token, its unverified `aud`/`iss`/`roles`); the guide's section 12 |
+| atlas-worker log `gave up on … incident(s)` | Two runs of the same incident were stopped (timeout or platform): it's marked incomplete; investigate it locally |
+| atlas-worker log `another run is still draining` | Normal: the previous run is still investigating; this one exits |

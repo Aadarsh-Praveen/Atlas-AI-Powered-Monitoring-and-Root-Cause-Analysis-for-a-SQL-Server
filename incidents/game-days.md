@@ -2,7 +2,7 @@
 
 One row per incident run in production. **This file is part of the answer key** (it says what was
 injected and when), so it lives here in `incidents/`, which Atlas never reads; the procedure itself is in
-the runbook (`knowledge/runbooks/shoplite-production.md`, section 18, "Game days").
+`game-day-procedure.md` (this folder).
 
 | Date | Incident | Started (UTC) | Reverted (UTC) | First alert (rule, time) | Detection delay | Dashboards showed it? | Reverted cleanly? | Ground truth files? | Notes |
 |---|---|---|---|---|---|---|---|---|---|
