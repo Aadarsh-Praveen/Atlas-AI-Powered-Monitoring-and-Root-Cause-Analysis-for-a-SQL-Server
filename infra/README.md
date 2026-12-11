@@ -75,6 +75,12 @@ Windows Firewall blocks it (Phase 2, B2).
    | `shutdownTime` | `HHmm`, 24-hour, **UTC**. `0100` is 8 PM in Boston in winter, 9 PM in summer. |
    | `shutdownNotificationEmail` | Optional; an email warned 30 minutes before shutdown. Leave `""` for none. |
 
+   One more parameter is **not** in the file on purpose: `applySqlConnectivitySettings`. It's `true`
+   only on a **brand-new VM's first deployment** (steps 3 and 4 below pass it on the command line),
+   where it sets SQL Server's connectivity (LOCAL, 1433) and SQL authentication. Every later
+   deployment leaves it at its default, `false`, so those settings are never sent again (re-applying
+   them could restart SQL Server or reset the SQL admin login; see `modules/sql-vm.bicep`).
+
 4. **Choose two new passwords** in your password manager: the Windows admin password and the SQL
    admin password. Both are typed at the deploy prompt, never saved in a file.
    - Windows: 12+ characters with uppercase, lowercase, a digit, and a symbol.
@@ -106,7 +112,8 @@ Run from the repo root.
    az deployment group what-if \
      --resource-group rg-shoplite-prod \
      --template-file infra/main.bicep \
-     --parameters @infra/prod.parameters.local.json
+     --parameters @infra/prod.parameters.local.json \
+     --parameters applySqlConnectivitySettings=true      # brand-new VM only
    ```
 
 4. **Deploy.** Type the two passwords at the prompts. It usually takes 10 to 20 minutes; the SQL IaaS
@@ -116,7 +123,8 @@ Run from the repo root.
    az deployment group create \
      --resource-group rg-shoplite-prod \
      --template-file infra/main.bicep \
-     --parameters @infra/prod.parameters.local.json
+     --parameters @infra/prod.parameters.local.json \
+     --parameters applySqlConnectivitySettings=true      # brand-new VM only
    ```
 
 5. **Read the outputs** (the DNS name and health URL):
@@ -176,7 +184,7 @@ Open `rg-shoplite-prod` and look at:
 
 - **The VM:** size B2as_v2, two disks, the public IP and DNS name. The time zone (UTC) shows once you're
   connected.
-- **The NSG → Inbound security rules:** `Deny-SQL-Inbound` at 100 first, then 443, 80, and 3389 from
+- **The NSG → Inbound security rules:** `Deny-SQL-Inbound` at 200 (after the optional Atlas rule at 150; see the comment in `modules/network.bicep`), and 443, 80, and 3389 at 110–130 from
   your IP, then Azure's defaults.
 - **The SQL virtual machine** resource: Security configuration shows SQL authentication enabled and
   connectivity **Local**.
@@ -201,7 +209,9 @@ az vm get-instance-view -g rg-shoplite-prod -n prod-sql-01 \
 
 ## Changing something later
 
-Edit the parameters file (or a template) and **run the same `az deployment group create` again.** Bicep
+Edit the parameters file (or a template) and **run the same `az deployment group create` again,
+without `applySqlConnectivitySettings=true`** (that's for a brand-new VM only; the default `false`
+leaves SQL Server's connectivity and SQL authentication alone). Bicep
 deployments are incremental: Azure compares the templates with what exists and changes only the
 differences. Examples:
 

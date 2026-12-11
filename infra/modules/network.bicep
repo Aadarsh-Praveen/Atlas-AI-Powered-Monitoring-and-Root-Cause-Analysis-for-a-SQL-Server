@@ -22,11 +22,13 @@
 // 04-configure-firewall.ps1): two layers of the same protection.
 //
 // Rule order matters: Azure evaluates NSG rules from the LOWEST priority
-// number up and stops at the first match. The 1433 deny therefore has the
-// lowest number (100), so no allow rule can ever open the database port,
-// even one added later by mistake. The ONE deliberate exception is the Atlas rule at
-// 90 (Phase 7 decision 20), present only when atlasSubnetPrefix is set: source that
-// /27 subnet, destination snet-sql, TCP 1433. Nothing else gets a number below 100.
+// number up and stops at the first match, and allows 100 to 4096 (a 90 was
+// refused at validation, 2026-12-11). So:
+//   150  Allow-SQL-From-Atlas-Subnet  (only with atlasSubnetPrefix: that /27, snet-sql, TCP 1433)
+//   200  Deny-SQL-Inbound             (1433 from anywhere else)
+// The rules numbered 110-130 allow only 443, 80 and 3389, never 1433. THE RULE: nothing
+// below 200 may allow 1433 except the Atlas rule; any new allow rule goes above 200 (or must
+// not include 1433), or it would open the database port before the deny. A what-if shows it.
 
 @description('Azure region for every resource in this module.')
 param location string
@@ -66,7 +68,7 @@ var atlasSqlRule = {
   name: 'Allow-SQL-From-Atlas-Subnet'
   properties: {
     description: 'Atlas (Phase 7) reads SQL Server as atlas_reader from its Container Apps subnet only.'
-    priority: 90
+    priority: 150                 // before Deny-SQL-Inbound (200); the range starts at 100
     direction: 'Inbound'
     access: 'Allow'
     protocol: 'Tcp'
@@ -108,15 +110,15 @@ resource nsg 'Microsoft.Network/networkSecurityGroups@2023-09-01' = {
   properties: {
     securityRules: concat(atlasEnabled ? [ atlasSqlRule ] : [], [
       {
-        // Checked first (lowest number) of the fixed rules. The default rules would already
-        // block 1433, but an allow rule with a lower number than a deny would
-        // win. With the deny at 100, no allow rule added later (for example a
-        // broad "allow all from my IP") can open the database port. It also
-        // documents the decision on the portal's NSG page.
+        // The default rules would already block 1433 from the internet (and AllowVnetInBound at
+        // 65000 would let the VNet in): this deny makes it explicit, before any of them. At 200,
+        // after the Atlas exception (150); an allow rule added below 200 that includes 1433 (for
+        // example a broad "allow all from my IP") would win, so new allow rules go above 200.
+        // It also documents the decision on the portal's NSG page.
         name: 'Deny-SQL-Inbound'
         properties: {
-          description: 'SQL Server is never reachable from outside the VM; the API connects locally.'
-          priority: 100
+          description: 'SQL Server is never reachable from outside the VM (except Atlas\'s subnet, rule 150); the API connects locally.'
+          priority: 200
           direction: 'Inbound'
           access: 'Deny'
           protocol: 'Tcp'
@@ -190,6 +192,7 @@ resource vnet 'Microsoft.Network/virtualNetworks@2023-09-01' = {
     }
     subnets: concat([
       {
+        // snet-sql FIRST, always (the VM's subnet); the outputs below use names, not positions.
         name: subnetName
         properties: {
           addressPrefix: subnetAddressPrefix
@@ -224,8 +227,12 @@ resource publicIp 'Microsoft.Network/publicIPAddresses@2023-09-01' = {
   }
 }
 
-@description('Resource ID of the VM subnet.')
-output subnetId string = vnet.properties.subnets[0].id
+// Subnet IDs are built BY NAME, never read by position (subnets[0], subnets[1]): Azure doesn't
+// promise to return the subnets in template order, and a what-if (2026-12-11) showed snet-atlas at
+// index 0, which would have moved the VM's NIC onto the Atlas subnet. snet-sql still stays first in
+// the list above, but nothing depends on that.
+@description('Resource ID of the VM subnet (snet-sql), by name.')
+output subnetId string = resourceId('Microsoft.Network/virtualNetworks/subnets', vnet.name, subnetName)
 
 @description('Resource ID of the public IP (attached to the VM\'s network card).')
 output publicIpId string = publicIp.id
@@ -237,4 +244,4 @@ output fqdn string = publicIp.properties.dnsSettings.fqdn
 output nsgName string = nsg.name
 
 @description('Resource ID of the Atlas subnet (Phase 7), or empty when atlasSubnetPrefix is empty.')
-output atlasSubnetId string = atlasEnabled ? vnet.properties.subnets[1].id : ''
+output atlasSubnetId string = atlasEnabled ? resourceId('Microsoft.Network/virtualNetworks/subnets', vnet.name, atlasSubnetName) : ''

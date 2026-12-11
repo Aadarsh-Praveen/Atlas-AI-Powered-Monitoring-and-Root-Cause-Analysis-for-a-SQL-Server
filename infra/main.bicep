@@ -64,6 +64,9 @@ param rdpSourceAddressPrefix string
 @description('Phase 7: the Atlas Container Apps subnet, a /27 inside the VNet (e.g. 10.10.2.0/27). Empty (the default) = no Atlas subnet and no 1433 rule.')
 param atlasSubnetPrefix string = ''
 
+@description('true ONLY when building a brand-new VM: sends SQL Server\'s connectivity and SQL authentication settings once. false (the default) on every redeploy, so they\'re never re-applied (see modules/sql-vm.bicep).')
+param applySqlConnectivitySettings bool = false
+
 @description('Daily shutdown time, HHmm 24-hour, in UTC.')
 param shutdownTime string = '0100'
 
@@ -105,6 +108,12 @@ module network 'modules/network.bicep' = {
   }
 }
 
+// The VM's subnet, BY NAME (the names network.bicep uses). Built here rather than read from
+// network.outputs.subnetId: a module output compiles to reference(), which what-if can't resolve,
+// so the NIC's subnet would show as an unknown change; a resourceId() it can check (2026-12-11).
+// The VM still waits for the network module: publicIpId below comes from its outputs.
+var sqlSubnetId = resourceId('Microsoft.Network/virtualNetworks/subnets', 'vnet-shoplite-prod', 'snet-sql')
+
 module vm 'modules/vm.bicep' = {
   name: 'vm'
   params: {
@@ -114,7 +123,7 @@ module vm 'modules/vm.bicep' = {
     vmSize: vmSize
     adminUsername: adminUsername
     adminPassword: adminPassword
-    subnetId: network.outputs.subnetId
+    subnetId: sqlSubnetId
     publicIpId: network.outputs.publicIpId
     dataDiskSizeGB: dataDiskSizeGB
   }
@@ -129,6 +138,7 @@ module sqlVm 'modules/sql-vm.bicep' = {
     vmId: vm.outputs.vmId
     sqlAdminUsername: sqlAdminUsername
     sqlAdminPassword: sqlAdminPassword
+    applySqlConnectivitySettings: applySqlConnectivitySettings
   }
 }
 
