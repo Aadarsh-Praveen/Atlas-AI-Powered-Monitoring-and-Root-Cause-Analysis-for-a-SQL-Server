@@ -87,7 +87,7 @@ failing silently one day.
 ### 3. FULL recovery and the first full backup
 
 ```powershell
-sqlcmd -S localhost -E -I -b -v BACKUP_TARGET=URL BACKUP_ROOT=https://<stshoplite...>.blob.core.windows.net/sqlbackups -i server\backups\02_full_recovery_and_first_backup.sql
+sqlcmd -S localhost -E -I -b -v BACKUP_TARGET=URL 'BACKUP_ROOT="https://<stshoplite...>.blob.core.windows.net/sqlbackups"' -i server\backups\02_full_recovery_and_first_backup.sql
 ```
 
 Progress prints every 10%. At the end: `log chain started`, and the backup's size, compressed size,

@@ -8,7 +8,7 @@
 
       Production (Blob Storage; needs 01-create-backup-credential.ps1 first):
         sqlcmd -S localhost -E -I -b -v BACKUP_TARGET=URL
-               BACKUP_ROOT=https://<account>.blob.core.windows.net/sqlbackups
+               'BACKUP_ROOT="https://<account>.blob.core.windows.net/sqlbackups"'
                -i server\backups\02_full_recovery_and_first_backup.sql
 
       Local (a folder inside the container):

@@ -155,11 +155,11 @@ PowerShell as Administrator, from `C:\atlas`, after B2, B3, and B4's production 
 ```powershell
 .\server\jobs\01-prepare-server.ps1
 
-sqlcmd -S localhost -E -I -b -v XE_FILE=F:\XE\ShopLite_Diagnostics.xel -i server\jobs\sql\010_server_settings_and_xe.sql
+sqlcmd -S localhost -E -I -b -v 'XE_FILE="F:\XE\ShopLite_Diagnostics.xel"' -i server\jobs\sql\010_server_settings_and_xe.sql
 sqlcmd -S localhost -E -I -b -i server\jobs\sql\020_dba_database.sql
 # ... install Ola into DBA (above) ...
 sqlcmd -S localhost -E -I -b -i server\jobs\sql\030_restore_test.sql
-sqlcmd -S localhost -E -I -b -v BACKUP_TARGET=URL BACKUP_ROOT=https://<stshoplite...>.blob.core.windows.net/sqlbackups ETL_REPO_ROOT=C:\atlas -i server\jobs\sql\040_jobs.sql
+sqlcmd -S localhost -E -I -b -v BACKUP_TARGET=URL 'BACKUP_ROOT="https://<stshoplite...>.blob.core.windows.net/sqlbackups"' 'ETL_REPO_ROOT="C:\atlas"' -i server\jobs\sql\040_jobs.sql
 ```
 
 Then, as Part C3 asks: run the ETL job, the ReportingDB refresh, and a log backup by hand

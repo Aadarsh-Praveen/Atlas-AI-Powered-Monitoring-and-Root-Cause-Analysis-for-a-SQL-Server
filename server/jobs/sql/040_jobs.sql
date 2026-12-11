@@ -14,10 +14,10 @@
                      locally: the local ETL runs by hand from the Mac, and
                      SQL Agent on Linux can't run command steps anyway.
 
-    Production:
+    Production (PowerShell: values with a colon quoted 'NAME="value"'):
       sqlcmd -S localhost -E -I -b -v BACKUP_TARGET=URL
-             BACKUP_ROOT=https://<account>.blob.core.windows.net/sqlbackups
-             ETL_REPO_ROOT=C:\atlas -i server\jobs\sql\040_jobs.sql
+             'BACKUP_ROOT="https://<account>.blob.core.windows.net/sqlbackups"'
+             'ETL_REPO_ROOT="C:\atlas"' -i server\jobs\sql\040_jobs.sql
 
     All times are UTC, inside the VM's 13:00-23:00 weekday window (nothing
     may depend on the VM running at night or at weekends). The full table,

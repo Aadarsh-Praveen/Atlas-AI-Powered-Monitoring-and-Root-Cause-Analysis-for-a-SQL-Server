@@ -95,13 +95,23 @@ Decision 20: the subnet and the NSG rule live in `infra/modules/network.bicep`, 
    az deployment group what-if --resource-group "$RG_PROD" \
      --template-file infra/main.bicep --parameters @infra/prod.parameters.local.json
    ```
+   Don't pass `applySqlConnectivitySettings` (it stays `false`: this VM already exists).
    **Expect exactly two modified resources:**
-   - `nsg-prod-sql-01`: **+** `Allow-SQL-From-Atlas-Subnet` (priority 90, source `10.10.2.0/27`,
-     destination `10.10.1.0/24`, TCP 1433);
+   - `nsg-prod-sql-01`: **+** `Allow-SQL-From-Atlas-Subnet` (priority 150, source `10.10.2.0/27`,
+     destination `10.10.1.0/24`, TCP 1433) and **~** `Deny-SQL-Inbound` priority `100 => 200` (nothing
+     else in that rule changes);
    - `vnet-shoplite-prod`: **+** subnet `snet-atlas` (`10.10.2.0/27`, delegated to `Microsoft.App/environments`).
 
    Anything else listed as **Modify**, **Delete** or **Create** (above all the VM, its disks or the
    SQL VM resource): **stop**, don't deploy, and ask. "Ignore" or "NoChange" lines are fine.
+   `nic-prod-sql-01` in particular must show **no** subnet change: its subnet is built by name
+   (`.../subnets/snet-sql`), never by position in the subnet list (which Azure may return in any
+   order: `snet-atlas` can appear as `+ 0:` in the VNet's diff, and that's fine). The SQL virtual
+   machine resource `prod-sql-01` must not list `serverConfigurationsManagementSettings`,
+   `sqlConnectivityUpdateSettings` or `sqlAuthUpdatePassword` as **changed or added**: if it does,
+   `applySqlConnectivitySettings` is `true` somewhere, so stop. Shown as **removed** (`-`) is the
+   what-if noise Microsoft describes for properties a template leaves out, and deploying doesn't
+   send them; if you see that, check it's the only line under `prod-sql-01`.
 4. Deploy with the command in `infra/README.md` (same parameters). Then:
    ```bash
    SUBNET_ID=$(az deployment group show -g "$RG_PROD" -n main --query properties.outputs.atlasSubnetId.value -o tsv)
@@ -372,7 +382,8 @@ Two changes on prod-sql-01, in a maintenance window with traffic paused (steps 1
 after `cd C:\atlas; git pull --ff-only`.
 
 **10.1 Does SQL Server listen on the network at all?** `infra/modules/sql-vm.bicep` keeps
-`connectivityType: 'LOCAL'`, and we don't change it: Microsoft doesn't document what switching to
+`connectivityType: 'LOCAL'` (sent only on a brand-new VM's first deployment, with
+`applySqlConnectivitySettings=true`; redeploys leave it out), and we don't change it: Microsoft doesn't document what switching to
 PRIVATE does on an existing VM (nor whether it restarts SQL Server), changing it in the portal was
 removed in April 2023, and the Developer image doesn't enable TCP/IP by itself. What matters is the
 real state:

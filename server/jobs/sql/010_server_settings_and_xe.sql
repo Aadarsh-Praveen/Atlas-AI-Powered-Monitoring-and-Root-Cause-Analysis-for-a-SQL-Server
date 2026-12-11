@@ -4,7 +4,7 @@
     Run as the SQL admin. Safe to re-run.
 
     One sqlcmd variable, the event file's full path (its folder must exist):
-      Production:  -v XE_FILE=F:\XE\ShopLite_Diagnostics.xel
+      Production:  -v 'XE_FILE="F:\XE\ShopLite_Diagnostics.xel"'   (PowerShell: values with a colon quoted this way)
                    (folder from server\jobs\01-prepare-server.ps1)
       Local:       -v XE_FILE=/var/opt/mssql/xe/ShopLite_Diagnostics.xel
                    (docker exec shoplite-sql mkdir -p /var/opt/mssql/xe)

@@ -23,7 +23,7 @@ Shopper's browser ──HTTPS──▶ Vercel: ShopLite storefront, https://shop
                                     │    SalesDB, ReportingDB, DBA          service "MSSQLSERVER"
                                     └─ SQL Server Agent (jobs)              service "SQLSERVERAGENT"
                                          ├── BACKUP TO URL ──HTTPS──▶ Azure Storage, container "sqlbackups"
-                                         └── vendor ETL ──TLS, read-only──▶ Vendor Postgres (Neon, US East)
+                                         └── vendor ETL ──TLS, read-only──▶ Vendor Postgres (Neon, AWS US East 1)
 
 GitHub Actions ──▶ vendor-day.yml ──TLS──▶ Vendor Postgres (the vendor's daily changes)
 ```
@@ -45,7 +45,7 @@ the vendor ETL, and the ReportingDB refreshes (sections 13–17).
 | Azure Monitor Agent (Phase 5) | VM, extension `AzureMonitorWindowsAgent` | Performance counters and Windows event logs (including SQL Server's entries in the Application log) to Log Analytics, per the rule `dcr-shoplite-vm` (section 19). |
 | Monitoring in Azure (Phase 5) | Azure, `rg-shoplite-prod` | Workspace `law-shoplite-prod` (created 2026-11-22; 31-day retention, 0.5 GB/day daily cap), Application Insights `appi-shoplite-prod`, endpoint `dce-shoplite-prod`, rules `dcr-shoplite-sql`/`-ops`/`-vm`, action group `ag-shoplite-email`, 19 alert rules, the suppression rule (sections 19–20). Created by hand from `observability/azure-setup.md`. |
 | History and dashboards (Phase 5) | ADX free cluster; Grafana Cloud (free) | ADX database `shoplite`: the collector's tables for 12 months. Grafana: five dashboards with **one data source** (Azure Monitor), reading Log Analytics directly and ADX **through** it with `adx()` (section 22). Outside Azure's resource group. |
-| Vendor database | Neon (free managed Postgres), US East | "The vendor": an outside supplier network's Postgres, schema `supply`. ShopLite reads it with the read-only `shoplite_reader` login (TLS required); it changes every day through `vendor-day.yml`. Not in Azure, and not ShopLite's to change (section 15). |
+| Vendor database | Neon (free managed Postgres), **AWS US East 1** (host `ep-calm-pine-…us-east-1…`; not Atlas's store, which is US East **2**, section 23) | "The vendor": an outside supplier network's Postgres, schema `supply`. ShopLite reads it with the read-only `shoplite_reader` login (TLS required); it changes every day through `vendor-day.yml`. Not in Azure, and not ShopLite's to change (section 15). |
 
 ## 2. Ports
 
@@ -54,7 +54,7 @@ the vendor ETL, and the ReportingDB refreshes (sections 13–17).
 | 443 | Internet | HTTPS to Caddy, which forwards to the API | NSG `Allow-HTTPS-Inbound` (110), Windows Firewall rule "ShopLite - HTTPS in (443)" |
 | 80 | Internet | Let's Encrypt challenges; everything else redirects to 443 | NSG `Allow-HTTP-Inbound` (120), Windows Firewall rule "ShopLite - HTTP in (80)" |
 | 3389 | The owner's IP only | Remote Desktop | NSG `Allow-RDP-From-Owner` (130) |
-| 1433 | **Nobody outside the VM**, with **one documented exception**: Atlas's subnet `snet-atlas` (`10.10.2.0/27`, Phase 7), for the read-only `atlas_reader` login | SQL Server | NSG `Deny-SQL-Inbound` (**100**, checked first) after `Allow-SQL-From-Atlas-Subnet` (**90**: source `snet-atlas` only); SQL connectivity LOCAL in the SQL VM resource; Windows Firewall block rule "ShopLite - Block SQL from outside (1433)" (every remote address except `snet-atlas`) and allow rule "ShopLite - SQL from Atlas subnet (1433)". All in code: `infra/modules/network.bicep` (`atlasSubnetPrefix`), `server/vm-setup/04-configure-firewall.ps1 -AtlasSubnet` |
+| 1433 | **Nobody outside the VM**, with **one documented exception**: Atlas's subnet `snet-atlas` (`10.10.2.0/27`, Phase 7), for the read-only `atlas_reader` login | SQL Server | NSG `Allow-SQL-From-Atlas-Subnet` (**150**: source `snet-atlas` only), then `Deny-SQL-Inbound` (**200**); no other rule below 200 may allow 1433; SQL connectivity LOCAL in the SQL VM resource; Windows Firewall block rule "ShopLite - Block SQL from outside (1433)" (every remote address except `snet-atlas`) and allow rule "ShopLite - SQL from Atlas subnet (1433)". All in code: `infra/modules/network.bicep` (`atlasSubnetPrefix`), `server/vm-setup/04-configure-firewall.ps1 -AtlasSubnet` |
 | 8000 | **Nobody outside the VM** | The API, for Caddy only | Uvicorn binds to 127.0.0.1; no NSG or firewall rule allows it |
 | 2019 | Nobody outside the VM | Caddy's admin API | Bound to localhost by default |
 
@@ -71,7 +71,7 @@ Secret **values** are in the owner's password manager, never in Git or in this d
 | `shoplite_etl` (Phase 4) | The vendor ETL | Least privilege in SalesDB: insert into the staging table, run the two `vendor` procedures, read and write `ops.etl_runs`. Nothing in `dbo`. Password in `C:\atlas\server\etl\.env` (`SALESDB_PASSWORD`), identical to the value given to `server/etl/sql/002_etl_login.sql`. |
 | `shoplite_reader` (vendor Postgres) | The vendor ETL | Read-only on the vendor's four `supply` tables. Inside `VENDOR_READER_URL` in the ETL `.env`. The ETL refuses any other login. |
 | `vendor_activity` (vendor Postgres) | `vendor-day.yml` | Writes vendor data only; no delete, no structure changes. GitHub secret `VENDOR_ACTIVITY_URL`. The vendor admin connection never leaves the owner's Mac. |
-| Backup SAS (Phase 4) | SQL Server's backups and restores | Stored only inside SQL Server, as the credential named after the container URL. Permissions read, write, create, list (no delete), HTTPS only. **Expires: _(fill in YYYY-MM-DD when created)_, signed with key _(1 or 2)_.** Rotate before it expires (section 10). |
+| Backup SAS (Phase 4) | SQL Server's backups and restores | Stored only inside SQL Server, as the credential named after the container URL. Permissions read, write, create, list (no delete), HTTPS only. Container-scoped. **Expires: 2027-12-11, signed with key 1.** (Regenerated 2026-12-11 after the first token was exposed: key 1 rotated first, then a new SAS, and `01-create-backup-credential.ps1` rerun.) Rotate before it expires (section 10). |
 | `reporting_reader` role | Nobody yet | Read-only on ReportingDB's reports. Grafana's and Atlas's logins join it later. |
 | `shoplite_monitor` (Phase 5) | The collector | Read-only: `VIEW SERVER PERFORMANCE STATE`, `VIEW DATABASE STATE` in SalesDB, ReportingDB, DBA, msdb, `SELECT` on msdb job and backup history and on the four operational tables. No business data, no writes. Password in `C:\atlas\server\collector\.env` (`SQL_PASSWORD`), identical to the value given to `server/collector/sql/001_monitor_login.sql`. |
 | prod-sql-01's managed identity (Phase 5) | The collector, to Log Analytics | System-assigned; **Monitoring Metrics Publisher** on `dcr-shoplite-sql` and `dcr-shoplite-ops` only. No secret anywhere. |
@@ -366,8 +366,10 @@ push, pull on the VM, and run `040` again (same command as in `server/jobs/READM
 their history.
 
 **Upgrade Ola Hallengren's scripts:** download the new `MaintenanceSolution.sql`, make the same two
-edits (`USE [DBA]`, `@CreateJobs = 'N'`), run it, and note the new version here.
-Installed version: _(fill in after installing)_.
+edits (`USE [DBA]`, `@CreateJobs = 'N'`), run it, and note the new version here. All of it can be
+done on the VM in PowerShell (`Invoke-WebRequest` to download, then edit the two lines in the file;
+see `docs/phase-4-maintenance-window.md`, section 5).
+Installed version: **2026-11-29 11:30:33** (installed 2026-12-11).
 
 **Rotate the collector's ADX secret (before it expires; Phase 5):** Entra ID → App registrations →
 `app-shoplite-collector-adx` → Certificates & secrets → New client secret (12 months) → put its Value in
@@ -393,7 +395,9 @@ generated is committed), run it, re-import `observability/grafana/local/`.
   exception** is Atlas's subnet `snet-atlas` (`10.10.2.0/27`) on 1433, defined in code (section 2) and
   changed only through `network.bicep` and `04-configure-firewall.ps1`, in a maintenance window, with the
   three checks of `atlas/setup/azure-hosting.md` section 10.3 afterwards (refused from the internet and
-  from `snet-sql`'s neighbours, accepted only from `snet-atlas`). No other source, ever.
+  from `snet-sql`'s neighbours, accepted only from `snet-atlas`). No other source, ever. In the NSG it's rule
+  **150**, before `Deny-SQL-Inbound` at **200**: any NSG allow rule added later goes **above 200**, or it
+  must not include 1433 (a lower number would be checked before the deny).
 - **Restart the API with `restart-api.ps1`**, never a bare `Restart-Service`, so leftovers can't keep
   serving old settings.
 - **`git pull` on the VM before copying any service file** (`shoplite-api.xml`, `caddy.xml`) into
@@ -555,8 +559,9 @@ must be Automatic (`server\jobs\01-prepare-server.ps1` sets it).
 | Others | master, model, msdb, ReportingDB, DBA: full, weekly (Friday 21:45). ReportingDB can also be rebuilt from SalesDB at any time. |
 | Retention | 14 days: the storage lifecycle rule deletes older files (about once a day). |
 | **RPO** (how much data could be lost) | About **15 minutes** during business hours. Changes after 22:50 stay in the log on the data disk overnight (deallocation keeps disks) and go into the next weekday's 13:15 log backup; losing the disk in between would lose those minutes. |
-| **RTO** (how long a restore takes) | Measured weekly: `restore_seconds` of the latest restore test (below). Recorded first run: _(fill in after Part C3, step 6)_ |
+| **RTO** (how long a restore takes) | Measured weekly: `restore_seconds` of the latest restore test (below). Recorded first run (2026-12-11): **24 s restore + 10 s CHECKDB** (1 log backup, restored to 06:23:32 UTC; `succeeded`). |
 | Point in time | Any moment covered by the log chain in the last 14 days, i.e. during business hours. |
+| First full backup | 2026-12-11: SalesDB 620.3 MB, **208.7 MB compressed**, with checksums. |
 
 ### Are the backups healthy?
 
@@ -701,6 +706,9 @@ details: `server/etl/README.md`.
 `C:\atlas\server\etl\.venv\Scripts\python C:\atlas\server\etl\run_etl.py` (add `--check` to only
 validate the vendor against the contract).
 
+**First production run (2026-12-11):** 10,202 rows inserted; a second run left everything unchanged
+(idempotent, as designed); the SQL Agent job "Vendor ETL" also succeeded.
+
 ## 16. ReportingDB (Phase 4)
 
 Daily sales summaries (by day, product, ship state, category) rebuilt from SalesDB by
@@ -717,7 +725,8 @@ FROM ReportingDB.ops.refresh_runs ORDER BY run_id DESC;
 
 To check it against SalesDB, run `server/reporting/queries/verify.sql`: every Part 2 row should say
 PASS. If the numbers look wrong, `EXEC ReportingDB.rpt.usp_refresh_sales @mode = 'full';` rebuilds
-everything (a few minutes; do it with traffic off).
+everything (a few minutes; do it with traffic off). First production full refresh (2026-12-11):
+**27 s, 1,092,362 rows**, totals matching SalesDB.
 
 ## 17. Extended Events (Phase 4)
 
@@ -898,7 +907,7 @@ local runs (`atlas/README.md`).
 | What | Where |
 |---|---|
 | The model | Claude Sonnet 5.5 on Foundry: resource `foundry-ai-atlas`, project `atlas`, resource group `rg-atlas`; deployment **`claude-sonnet-5-5`, Global Standard, 50,000 tokens/min and 50 requests/min** (sign-in check passed 2026-12-09; quota needed a pay-as-you-go subscription, zero on the free trial). Entra sign-in, no API key (`atlas/setup/foundry.md`) |
-| The store | Neon project `atlas-store` (AWS US East 2): branch `dev` for local runs, `production` for hosted Atlas; database `neondb`; migrations in `atlas/common/store/migrations/` (001–004; `atlas/setup/neon-store.md`). It is also the **queue** |
+| The store | Neon project `atlas-store` (**AWS US East 2**; not the vendor database, which is a separate Neon project in US East **1**, section 1): branch `dev` for local runs, `production` for hosted Atlas; database `neondb`; migrations in `atlas/common/store/migrations/` (001–004; `atlas/setup/neon-store.md`). It is also the **queue** |
 | Its SQL login | `atlas_reader` (section 3), from `snet-atlas` only (section 2) |
 | Its tools | `atlas/mcp/tools/` (28 tools, grouped: SQL Server live, history, schema, operations; ADX and Log Analytics KQL; the vendor; `knowledge/`; incident memory; the capacity forecast). Locally through the MCP server, hosted in process, the same checks and audit |
 | Its reports | Hosted: the read API, `GET /investigations/<id>/report`. Locally: `atlas/reports/<id>.md` (`atlas show <id>`) |
