@@ -25,8 +25,9 @@ then server/collector/.env if present, then the repo's root .env. Locally the
 root .env is enough (the SQL password falls back to SHOPLITE_MONITOR_PASSWORD;
 the vendor URL is built from SHOPLITE_READER_PASSWORD and friends); on the VM
 the collector's own .env is its only source (LOAD_ROOT_ENV=false). Monitoring must not depend on what it monitors, so
-this runs outside SQL Agent, and keeps running when SQL Server, Log
-Analytics, or ADX is down: those show up in the heartbeat instead.
+this runs outside SQL Agent, and keeps running when SQL Server or Log
+Analytics is down: those show up in the heartbeat instead. (ADX, a second
+destination, was removed on 2026-12-12: Log Analytics is the only store.)
 """
 
 import argparse
@@ -45,7 +46,7 @@ import yaml
 
 from buffer import Buffer
 from collect import Collector, CycleResult, Settings as CollectSettings, State
-from senders import AdxSender, BackOff, LogAnalyticsSender, PrintSender
+from senders import BackOff, LogAnalyticsSender, PrintSender
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent.parent / "tools"))
 from envconfig import load_layers, vendor_url  # noqa: E402
@@ -100,17 +101,11 @@ class Config:
     la_endpoint: str | None
     la_rule_ids: dict[str, str]
     managed_identity_client_id: str | None
-    adx_ingest_uri: str | None
-    adx_database: str
-    adx_tenant_id: str | None
-    adx_app_id: str | None
-    adx_app_secret: str | None
     buffer_max_mb: int
 
 
 def load_config() -> Config:
     la_endpoint = optional("LA_DCE_ENDPOINT")
-    adx_uri = optional("ADX_INGEST_URI")
     config = Config(
         sql_host=setting("SQL_HOST", "localhost"),
         sql_port=int(setting("SQL_PORT", "1433")),
@@ -130,17 +125,10 @@ def load_config() -> Config:
             ("dcr-shoplite-sql", optional("LA_DCR_SQL_IMMUTABLE_ID")),
             ("dcr-shoplite-ops", optional("LA_DCR_OPS_IMMUTABLE_ID"))) if value},
         managed_identity_client_id=optional("MANAGED_IDENTITY_CLIENT_ID"),
-        adx_ingest_uri=adx_uri,
-        adx_database=setting("ADX_DATABASE", "shoplite"),
-        adx_tenant_id=optional("ADX_TENANT_ID"),
-        adx_app_id=optional("ADX_APP_ID"),
-        adx_app_secret=optional("ADX_APP_SECRET"),
         buffer_max_mb=int(setting("BUFFER_MAX_MB", "500")),
     )
     if la_endpoint and len(config.la_rule_ids) != 2:
         raise ConfigError("LA_DCE_ENDPOINT is set: also set LA_DCR_SQL_IMMUTABLE_ID and LA_DCR_OPS_IMMUTABLE_ID")
-    if adx_uri and not (config.adx_tenant_id and config.adx_app_id and config.adx_app_secret):
-        raise ConfigError("ADX_INGEST_URI is set: also set ADX_TENANT_ID, ADX_APP_ID, and ADX_APP_SECRET")
     return config
 
 
@@ -207,13 +195,8 @@ def build_destinations(config: Config, print_only: bool) -> list[Destination]:
         destinations.append(Destination(
             LogAnalyticsSender(config.la_endpoint, config.la_rule_ids, table_rules(), config.managed_identity_client_id),
             Buffer(buffers, "loganalytics", timedelta(hours=47), max_bytes)))
-    if config.adx_ingest_uri:
-        destinations.append(Destination(
-            AdxSender(config.adx_ingest_uri, config.adx_database, config.adx_tenant_id,
-                      config.adx_app_id, config.adx_app_secret),
-            Buffer(buffers, "adx", timedelta(days=7), max_bytes)))
     if not destinations:
-        raise ConfigError("No destination configured: set LA_DCE_ENDPOINT and/or ADX_INGEST_URI, or use --print")
+        raise ConfigError("No destination configured: set LA_DCE_ENDPOINT, or use --print")
     return destinations
 
 
@@ -234,7 +217,6 @@ def heartbeat(collector: Collector, result: CycleResult, seconds: float, destina
         "BufferedRecords": sum(d.buffer.record_count() for d in destinations),
         "SqlOk": result.sql_ok,
         "LogAnalyticsOk": status.get("loganalytics"),
-        "AdxOk": status.get("adx"),
     }
 
 
@@ -271,8 +253,8 @@ def main() -> int:
     logging.basicConfig(level=logging.INFO, stream=sys.stdout,
                         format="%(asctime)sZ %(levelname)s %(name)s: %(message)s")
     logging.Formatter.converter = time.gmtime     # log times in UTC, like everything else
-    # The Azure SDKs (azure.core's HTTP logging policy, azure.identity, azure.monitor.ingestion,
-    # azure.kusto) log every request and response at INFO, which buries the collector's own lines.
+    # The Azure SDKs (azure.core's HTTP logging policy, azure.identity, azure.monitor.ingestion)
+    # log every request and response at INFO, which buries the collector's own lines.
     # "azure" is the parent of all of them: warnings and errors still come through.
     logging.getLogger("azure").setLevel(logging.WARNING)
     load_layers(COLLECTOR_DIR)                    # own .env, then the root .env; never overrides what's set

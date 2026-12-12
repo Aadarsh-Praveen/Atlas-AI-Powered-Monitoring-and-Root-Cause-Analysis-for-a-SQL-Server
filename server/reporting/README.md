@@ -1,7 +1,7 @@
 # server/reporting
 
-**ReportingDB**: daily sales summaries rebuilt from SalesDB, on the same SQL Server. It feeds Grafana
-and forecasting in later phases. The storefront's admin reports keep querying SalesDB directly for now,
+**ReportingDB**: daily sales summaries rebuilt from SalesDB, on the same SQL Server. It's there for Grafana
+and later analysis. The storefront's admin reports keep querying SalesDB directly for now,
 on purpose: reporting load on the transactional database is a realistic source of contention for Atlas
 to diagnose.
 

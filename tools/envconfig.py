@@ -62,7 +62,7 @@ def _read(path: Path) -> str | None:
 
 def _apply(text: str, environ) -> None:
     """Set every variable from a .env text that isn't set yet (never override).
-    Empty values ("ADX_INGEST_URI=") aren't set at all: an empty value means
+    Empty values ("LA_DCE_ENDPOINT=") aren't set at all: an empty value means
     "not set here", so a lower layer or a fallback name can still supply it."""
     from dotenv import dotenv_values
     for name, value in dotenv_values(stream=io.StringIO(text)).items():

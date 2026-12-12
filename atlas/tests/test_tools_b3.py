@@ -13,7 +13,7 @@ import pytest
 from atlas.common.settings import load_settings
 from atlas.mcp.server import Audit, build_server
 from atlas.mcp.tools import REGISTRY, ToolContext, ToolError, offered_tools
-from atlas.mcp.tools.kql import ADX_TABLES, LA_TABLES, build_query, check_query
+from atlas.mcp.tools.kql import COLLECTOR_TABLES, LA_TABLES, build_query, check_query
 from atlas.mcp.tools.knowledge import KNOWLEDGE_DIR, knowledge_files, safe_path
 
 
@@ -21,9 +21,8 @@ def settings(**env):
     return load_settings(environ=dict(env), load_files=False)
 
 
-LOCAL = settings(ATLAS_ADX_CLUSTER_URI="https://test.region.kusto.windows.net")
-PROD_LIKE = settings(ATLAS_ADX_CLUSTER_URI="https://test.region.kusto.windows.net",
-                     ATLAS_LA_WORKSPACE_ID="00000000-0000-0000-0000-000000000000")
+LOCAL = settings()
+PROD_LIKE = settings(ATLAS_LA_WORKSPACE_ID="00000000-0000-0000-0000-000000000000")
 
 
 # ---------------------------------------------------------------------------
@@ -61,9 +60,10 @@ def test_forbidden_queries_are_refused_with_the_reason(query, reason):
         check_query(query, LA_TABLES)
 
 
-def test_the_adx_list_has_the_rollups_and_log_analytics_doesnt():
-    assert "SqlWaitStats_Hourly" in ADX_TABLES and "SqlWaitStats_Hourly" not in LA_TABLES
-    assert "AppRequests" in LA_TABLES and "AppRequests" not in ADX_TABLES
+def test_log_analytics_has_every_collector_table_and_adx_is_gone():
+    assert set(COLLECTOR_TABLES) <= set(LA_TABLES) and len(COLLECTOR_TABLES) == 16
+    assert "AppRequests" in LA_TABLES and not any(t.endswith("_Hourly") for t in LA_TABLES)
+    assert "adx_query" not in REGISTRY and "capacity_forecast" not in REGISTRY      # removed 2026-12-12
 
 
 def test_the_window_goes_on_the_source_and_the_cap_at_the_end():
@@ -86,25 +86,29 @@ def test_log_analytics_is_off_locally_and_not_even_offered():
         REGISTRY["log_analytics_query"].call(ToolContext(LOCAL), {"query": "Heartbeat"})
 
 
-def test_adx_query_with_a_recorded_output():
+def test_log_analytics_query_with_a_recorded_output():
     seen = {}
 
     def recorded(ctx, query, window):
         seen["query"] = query
         return [{"WaitType": "LCK_M_U", "WaitMs": 81234.0}, {"WaitType": "PAGEIOLATCH_SH", "WaitMs": 1200.0}]
-    ctx = ToolContext(LOCAL, cache={"adx_runner": recorded})
-    result = REGISTRY["adx_query"].call(ctx, {"query": "SqlWaitStats_CL | summarize WaitMs = sum(WaitTimeMs) by WaitType",
-                                              "since": "2026-12-01T14:00:00Z", "until": "2026-12-01T15:00:00Z"})
+    ctx = ToolContext(PROD_LIKE, cache={"log_analytics_runner": recorded})
+    result = REGISTRY["log_analytics_query"].call(
+        ctx, {"query": "SqlWaitStats_CL | summarize WaitMs = sum(WaitTimeMs) by WaitType",
+              "since": "2026-12-01T14:00:00Z", "until": "2026-12-01T15:00:00Z"})
     assert result["rows"][0] == {"WaitType": "LCK_M_U", "WaitMs": 81234.0}
-    assert result["source"] == "ADX shoplite_dev" and "| take 21" in seen["query"]
+    assert result["source"] == "Log Analytics law workspace" and "| take 21" in seen["query"]
     assert result["query_sent"] == seen["query"]                   # evidence shows exactly what ran
 
 
-def test_a_kql_window_over_the_limit_is_refused():
+def test_a_kql_window_of_up_to_31_days_is_accepted_and_longer_is_refused():
+    ctx = ToolContext(PROD_LIKE, cache={"log_analytics_runner": lambda *a: []})
+    ok = REGISTRY["log_analytics_query"].call(ctx, {"query": "SqlWaitStats_CL", "since": "2026-11-05T00:00:00Z",
+                                                    "until": "2026-12-01T00:00:00Z"})     # 26 days: was refused at 7
+    assert ok["rows"] == []
     with pytest.raises(ToolError, match="narrow it down"):
-        REGISTRY["adx_query"].call(ToolContext(LOCAL, cache={"adx_runner": lambda *a: []}),
-                                   {"query": "SqlWaitStats_CL", "since": "2026-01-01T00:00:00Z",
-                                    "until": "2026-12-01T00:00:00Z"})
+        REGISTRY["log_analytics_query"].call(ctx, {"query": "SqlWaitStats_CL", "since": "2026-01-01T00:00:00Z",
+                                                   "until": "2026-12-01T00:00:00Z"})
 
 
 # ---------------------------------------------------------------------------

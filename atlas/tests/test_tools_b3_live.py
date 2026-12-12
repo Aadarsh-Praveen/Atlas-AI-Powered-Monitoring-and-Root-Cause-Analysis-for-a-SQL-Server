@@ -1,17 +1,14 @@
-"""Integration tests for B3: the vendor tools against LOCAL vendor-pg, ADX against
-shoplite_dev (opt-in), and the MCP server as a real stdio subprocess.
+"""Integration tests for B3: the vendor tools against LOCAL vendor-pg, and the MCP server as a
+real stdio subprocess. (The ADX test was removed with ADX on 2026-12-12.)
 
-    .venv/bin/python -m pytest atlas/tests/test_tools_b3_live.py -v                         (vendor, MCP)
-    ATLAS_ADX_INTEGRATION=1 .venv/bin/python -m pytest atlas/tests/test_tools_b3_live.py -v (also ADX)
+    .venv/bin/python -m pytest atlas/tests/test_tools_b3_live.py -v
 
 Needs: vendor-pg running and seeded, SHOPLITE_READER_PASSWORD (and POSTGRES_DB)
-in the root .env; for ADX, `az login` with Viewer on shoplite_dev and
-ATLAS_ADX_CLUSTER_URI set; for the MCP test, ATLAS_READER_PASSWORD and local
+in the root .env; for the MCP test, ATLAS_READER_PASSWORD and local
 SQL Server (it calls one SQL tool over stdio).
 """
 
 import json
-import os
 import sys
 from pathlib import Path
 
@@ -60,15 +57,6 @@ def test_the_vendor_session_is_read_only(ctx):
         pytest.skip(str(error))
     with conn, pytest.raises(psycopg.Error, match="read-only|permission denied"):
         conn.execute("UPDATE supply.prices SET unit_cost = unit_cost WHERE false")
-
-
-@pytest.mark.skipif(os.environ.get("ATLAS_ADX_INTEGRATION") != "1", reason="set ATLAS_ADX_INTEGRATION=1 (uses your az login)")
-def test_adx_query_on_shoplite_dev(ctx):
-    if not ctx.settings.adx_enabled or ctx.settings.adx_database != "shoplite_dev":
-        pytest.skip("ATLAS_ADX_CLUSTER_URI not set, or the database isn't shoplite_dev")
-    result = REGISTRY["adx_query"].call(ctx, {"query": "CollectorHeartbeat_CL | summarize Rows = count()",
-                                              "since": "2026-11-01T00:00:00Z", "until": "2026-11-30T00:00:00Z"})
-    assert result["rows"] and "Rows" in result["rows"][0]
 
 
 def test_the_mcp_server_over_stdio(tmp_path):

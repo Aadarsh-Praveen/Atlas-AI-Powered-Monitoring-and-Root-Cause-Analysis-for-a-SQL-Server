@@ -20,17 +20,12 @@ def test_an_empty_environment_loads_with_local_defaults():
     assert (s.environment, s.model_deployment, s.model_id) == ("local", "claude-sonnet-5-5", "claude-sonnet-5-5")
     assert (s.sql_host, s.sql_port, s.sql_user, s.sql_trust_certificate) == ("localhost", 1433, "atlas_reader", True)
     assert (s.max_tool_calls, s.max_tokens, s.max_cost_usd) == (40, 300_000, Decimal("1.00"))
-    assert s.adx_database == "shoplite_dev"
+    assert not hasattr(s, "adx_database")                       # ADX removed 2026-12-12
 
 
 def test_log_analytics_is_off_unless_a_workspace_is_set():
     assert settings().log_analytics_enabled is False
     assert settings(ATLAS_LA_WORKSPACE_ID="00000000-0000-0000-0000-000000000000").log_analytics_enabled is True
-
-
-def test_production_defaults_to_the_history_database():
-    assert settings(ATLAS_ENVIRONMENT="prod").adx_database == "shoplite"
-    assert settings(ATLAS_ENVIRONMENT="prod", ATLAS_ADX_DATABASE="shoplite_dev").adx_database == "shoplite_dev"
 
 
 def test_the_model_id_follows_the_deployment_unless_set():
@@ -97,8 +92,9 @@ def test_an_unknown_environment_is_refused():
 
 def test_template_placeholders_count_as_not_set():
     s = settings(ATLAS_FOUNDRY_RESOURCE="replace-me", ATLAS_READER_PASSWORD="replace-me",
-                 ATLAS_STORE_HOST="replace-me.neon.tech", ATLAS_ADX_CLUSTER_URI="https://<cluster>.kusto.windows.net")
-    assert (s.foundry_resource, s.sql_password, s.store_host, s.adx_enabled) == (None, None, None, False)
+                 ATLAS_STORE_HOST="replace-me.neon.tech",
+                 ATLAS_LA_WORKSPACE_ID="<workspace-id>")
+    assert (s.foundry_resource, s.sql_password, s.store_host, s.log_analytics_enabled) == (None, None, None, False)
     with pytest.raises(SettingsError, match="ATLAS_FOUNDRY_RESOURCE"):
         s.require_model()
 

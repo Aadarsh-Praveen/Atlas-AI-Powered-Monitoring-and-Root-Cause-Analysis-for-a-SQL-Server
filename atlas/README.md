@@ -21,7 +21,7 @@ atlas investigate --symptom "checkout is slow since 14:20"
    │      ▼
    │  Atlas's MCP server (mcp/server.py, a subprocess over stdio, audited)
    │      ├─ SQL Server as atlas_reader: live state, Query Store, schema facts, jobs, backups, runs, XE
-   │      ├─ ADX (history) / Log Analytics (production only), KQL with allow-listed tables
+   │      ├─ Log Analytics (production only, 31 days), KQL with allow-listed tables
    │      ├─ the vendor's Postgres as shoplite_reader: freshness, the data contract
    │      └─ knowledge/ only: the runbook and the contracts
    │
@@ -56,7 +56,7 @@ every 15 min, weekdays 13:00–22:45 UTC: api/worker.py --drain (atlas-worker jo
 | `__main__.py`, `cli.py` | The command line: `investigate` (team by default, `--single`), `show`, `list` |
 | `common/settings.py` | All `ATLAS_*` settings (layered: root `.env` locally) |
 | `common/store/` | The Atlas store: `migrations/` (tables), `migrate.py`, `store.py`, `cost.py` (prices, the $ cap) |
-| `mcp/tools/` | The 28 tools, one module per group: `sqlserver_live`, `sqlserver_history`, `sqlserver_schema`, `operations`, `kql` (Log Analytics, ADX), `forecast` (capacity), `vendor`, `knowledge`, `memory` (past incidents) |
+| `mcp/tools/` | The 26 tools, one module per group: `sqlserver_live`, `sqlserver_history`, `sqlserver_schema`, `operations`, `kql` (Log Analytics), `vendor`, `knowledge`, `memory` (past incidents) |
 | `mcp/server.py` | The one MCP server (stdio), with the call audit in `.audit/` |
 | `agents/model.py` | The model client (Claude on Foundry), behind a small interface |
 | `agents/gateway.py` | How the investigator reaches the tools (the MCP server; in-process for tests) |
@@ -83,8 +83,8 @@ every 15 min, weekdays 13:00–22:45 UTC: api/worker.py --drain (atlas-worker jo
    `ATLAS_READER_PASSWORD` in the root `.env`.
 3. **The store:** `setup/neon-store.md` (the `dev` branch, its **direct** host; `migrate`).
 4. **The model:** `setup/foundry.md` (deploy, your role, the one-cent check).
-5. **Optional:** `ATLAS_ADX_CLUSTER_URI` (ADX's query URI) for the history tools on `shoplite_dev`;
-   run the local collector into `shoplite_dev` during live tests. Log Analytics stays off locally.
+5. **No KQL locally:** Log Analytics (production's data) stays off, so local investigations use the
+   SQL Server, operations, vendor and knowledge tools. (ADX was removed on 2026-12-12.)
 
 Every setting is in the root `.env.example`, section "Atlas (Phase 6)" (with the Phase 7 service settings).
 
@@ -163,4 +163,4 @@ not the output).
 
 Opt-in extras: `ATLAS_STORE_INTEGRATION=1` (+ `ATLAS_STORE_DEV_HOST_HINT`) for the Neon dev round-trip
 and the queue (`test_queue_neon.py`),
-`ATLAS_ADX_INTEGRATION=1` for ADX on `shoplite_dev`, `ATLAS_FOUNDRY_INTEGRATION=1` for the one-cent model call.
+`ATLAS_FOUNDRY_INTEGRATION=1` for the one-cent model call.

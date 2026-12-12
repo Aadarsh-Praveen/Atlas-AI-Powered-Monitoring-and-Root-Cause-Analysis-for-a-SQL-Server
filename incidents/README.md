@@ -91,12 +91,24 @@ role assignment away. Put it in **its own resource group** too, so no role grant
 4. The container → **⋯** → **Generate SAS**: signing method Account key (note **which key**),
    permissions **Create** and **Write only** (not Read, not List, not Delete), expiry 12 months, HTTPS
    only → **Generate** → copy the **Blob SAS URL**. That's `GROUND_TRUTH_SAS_URL` in the VM and Mac
-   copies' `.env`. Record its expiry in the runbook.
+   copies' `.env`. Record its expiry **here** ("What exists", below), never in the runbook: nothing
+   about the ground truth (its account, container, SAS or expiry) may ever be written anywhere under
+   `knowledge/`, which Atlas reads.
 5. **Never** give any Atlas identity any role on this account or resource group (Phase 6 onward).
 
 It costs cents: a few KB per incident, no lifecycle rule (the answers are kept). **You** read the
 ground truth in the portal (container → the date folder → a `-start.json` / `-end.json` → Download),
 with your own account; the SAS can't read, by design.
+
+**What exists (created 2026-12-11):**
+
+| | |
+|---|---|
+| Resource group | `rg-shoplite-groundtruth` |
+| Storage account | _(fill in the account name)_ |
+| Container | `incident-ground-truth` |
+| SAS | Container SAS, signed with **Key 1**, permissions **Create + Write only** (`sp=cw`), HTTPS only. **Expires 2027-12-11**: regenerate before then (step 4) and update `GROUND_TRUTH_SAS_URL` in every copy's `.env` |
+| Where the SAS is kept | The Passwords app, "Atlas prod - ground truth SAS" (and the `.env` copies that use it); never in Git, never under `knowledge/` |
 
 ---
 

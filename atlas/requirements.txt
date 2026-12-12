@@ -11,7 +11,6 @@ azure-identity>=1.27,<2            # DefaultAzureCredential: your az login local
 # --- The tools (B2-B3) ---
 mcp>=2.3,<3                        # the MCP server (and the client the investigator uses)
 pyodbc>=5.5,<6                     # SQL Server as atlas_reader (Microsoft ODBC Driver 18, installed separately)
-azure-kusto-data>=4.6,<6           # ADX queries (same range as the collector's, which is tested)
 azure-monitor-query>=2.0,<3        # Log Analytics queries (LogsQueryClient)
 
 # --- The store and settings ---

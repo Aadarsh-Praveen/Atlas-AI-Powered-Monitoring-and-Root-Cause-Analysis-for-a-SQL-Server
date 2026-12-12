@@ -28,7 +28,7 @@ GitHub.
 │   └── traffic/            Playwright personas, Locust
 ├── server/                 SQL Agent jobs, Extended Events, collector, vendor ETL
 ├── vendor/                 the vendor's Postgres: schema, seed, daily changes
-├── observability/          monitoring: table schema, ADX, alerts, Grafana dashboards
+├── observability/          monitoring: table schema, Azure Monitor, alerts, Grafana dashboards
 ├── incidents/              the incident injector (never readable by Atlas)
 │   └── eval/               the evaluation (Phase 9): runs incidents through Atlas and scores it
 ├── atlas/
@@ -90,7 +90,7 @@ characters). A component's own `.env` is only needed **on the VM**, or to overri
 `GRAFANA_*` is read only by `observability/tools/make_dashboards.py` (import-ready dashboards with your
 values, `observability/grafana/README.md`). `ATLAS_*` is read only by Atlas (`atlas/`; Phase 6): the
 Foundry resource and deployment, the `atlas_reader` password, the Atlas store on Neon's `dev` branch,
-ADX, and the budgets. Atlas also reuses the vendor's `SHOPLITE_READER_PASSWORD`, `VENDOR_HOST`,
+and the budgets. Atlas also reuses the vendor's `SHOPLITE_READER_PASSWORD`, `VENDOR_HOST`,
 `VENDOR_PORT` and `POSTGRES_DB`, and `SQL_TRUST_SERVER_CERTIFICATE`.
 
 ¹ `shoplite/db/apply_schema.py` and `seed.py`, `tools/check_local.py` (these three only ever read the

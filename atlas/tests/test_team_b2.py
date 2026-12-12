@@ -1,10 +1,10 @@
-"""Unit tests for Phase 7 B2: the auditor, the scribe, incident memory, the capacity forecast,
-and the command line's team default. Scripted model, fake tools: no Foundry, no database.
+"""Unit tests for Phase 7 B2: the auditor, the scribe, incident memory, and the command line's
+team default. (The capacity forecast was removed with ADX on 2026-12-12.) Scripted model, fake tools: no Foundry, no database.
 
     .venv/bin/python -m pytest atlas/tests -m "not integration" -v     (from the repo root)
 """
 
-from datetime import datetime, timedelta, timezone
+from datetime import datetime
 from decimal import Decimal
 from types import SimpleNamespace
 
@@ -16,8 +16,7 @@ from atlas.agents import team
 from atlas.agents.report import render
 from atlas.agents.testing import FakeGateway, ScriptedModel, reply
 from atlas.common.settings import SettingsError, load_settings
-from atlas.mcp.tools import REGISTRY, ToolContext, ToolError, offered_tools
-from atlas.mcp.tools.forecast import analyse
+from atlas.mcp.tools import REGISTRY, ToolContext, offered_tools
 from atlas.tests.test_team import (APPROVE, BLOCKING, INCIDENT, PROSE, REVIEWED, TOOLS, ask, diagnosis, findings,
                                    settings)
 
@@ -196,49 +195,13 @@ def test_similar_past_incidents_ranks_by_keywords_and_is_offered_only_with_memor
 
 
 # ---------------------------------------------------------------------------
-# The capacity forecast
+# The specialists' tools
 # ---------------------------------------------------------------------------
-T0 = datetime(2026, 12, 1, tzinfo=timezone.utc)
-
-
-def test_analyse_finds_the_first_crossing():
-    times = [T0 + timedelta(hours=i) for i in range(120)]
-    actual = [40.0 + i * 0.1 for i in range(100)] + [0.0] * 20          # 100 hours of history
-    forecast = [0.0] * 100 + [50.0 + i for i in range(20)]               # crosses 60 at the 11th future hour
-    result = analyse(times, actual, forecast, 100, 60.0)
-    assert result["last_value"] == 49.9 and result["crosses_at"] == times[110] and result["already_above"] is False
-    assert analyse(times, actual, forecast, 100, 99.0)["crosses_at"] is None
-
-
-def test_too_little_history_is_refused():
-    with pytest.raises(ToolError, match="at least 72"):
-        analyse([T0], [1.0], [1.0], 24, 70.0)
-
-
-def test_capacity_forecast_runs_a_fixed_query_through_adx():
-    seen = {}
-    hours = 14 * 24 + 7 * 24 + 1
-
-    def recorded(ctx, query, window):
-        seen["query"] = query
-        times = [(T0 + timedelta(hours=i)).isoformat() for i in range(hours)]
-        return [{"TimeGenerated": times, "v": [30.0] * hours, "f": [30.0 + i * 0.05 for i in range(hours)],
-                 "actual_points": 14 * 24 + 1}]
-    s = settings(ATLAS_ADX_CLUSTER_URI="https://test.region.kusto.windows.net")
-    result = REGISTRY["capacity_forecast"].call(ToolContext(s, cache={"adx_runner": recorded}),
-                                                {"database": "SalesDB", "metric": "log_used_pct"})
-    row = result["rows"][0]
-    assert row["threshold"] == 70.0 and row["unit"] == "%" and row["horizon_days"] == 7
-    assert "series_decompose_forecast(v, 168)" in seen["query"] and "DatabaseName == 'SalesDB'" in seen["query"]
-    assert "LogUsedPercent" in seen["query"]
-    with pytest.raises(ToolError, match="invalid arguments"):
-        REGISTRY["capacity_forecast"].call(ToolContext(s), {"database": "SalesDB'; drop", "metric": "log_used_pct"})
-
-
-def test_the_telemetry_specialist_gets_the_forecast_and_the_commander_gets_memory():
+def test_the_telemetry_specialist_gets_log_analytics_and_the_commander_gets_memory():
     gw = FakeGateway({n: "x" for n in REGISTRY})
     telemetry = next(s for s in team.SPECIALISTS if s.name == "telemetry_specialist")
-    assert "capacity_forecast" in {d["name"] for d in team.tools_for(gw.definitions(), telemetry.groups)}
+    offered = {d["name"] for d in team.tools_for(gw.definitions(), telemetry.groups)}
+    assert "log_analytics_query" in offered and not {"adx_query", "capacity_forecast"} & offered
     assert "similar_past_incidents" in {d["name"] for d in team.tools_for(gw.definitions(), (team.MEMORY_GROUP,))}
 
 

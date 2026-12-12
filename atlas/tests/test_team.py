@@ -238,7 +238,7 @@ def test_team_prompts_are_versioned_and_filled_in():
     text, version = inv.load_prompt(inv.PROMPTS_DIR / "commander.md")
     assert version == "commander-1.1" and "{team}" in text and "<!--" not in text
     text, version = inv.load_prompt(inv.PROMPTS_DIR / "specialist.md")
-    assert version == "specialist-1.0" and "{scope}" in text
+    assert version == "specialist-1.1" and "{scope}" in text
     model = ScriptedModel([reply("hmm"), reply("still hmm")])
     run(model)
     system = model.requests[0]["system"]

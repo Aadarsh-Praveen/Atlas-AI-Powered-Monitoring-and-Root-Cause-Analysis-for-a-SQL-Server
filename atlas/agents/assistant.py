@@ -2,7 +2,7 @@
 
 It answers questions about Atlas's STORED work (incidents, investigations, the evidence, the
 auditor's review) and ShopLite's knowledge, with citations. No live data: atlas-api, where it
-runs, holds no SQL, ADX or vendor secrets (Phase 7's least privilege). Live questions go through
+runs, holds no SQL or vendor secrets (Phase 7's least privilege). Live questions go through
 "Investigate now".
 
     the Assistant = prompts/assistant.md + its tools + answer.schema.json, on the shared engine:

@@ -2,7 +2,7 @@
 
 Live DMVs only show the present: use these while an incident is happening.
 For the past, use sqlserver_history (Query Store, wait deltas), operations
-(job and run history, Extended Events), or ADX/Log Analytics (B3).
+(job and run history, Extended Events), or Log Analytics (B3; production only).
 Atlas's own sessions (program name "Atlas/...") are left out of every result.
 Needs: atlas_reader's VIEW SERVER PERFORMANCE STATE.
 """

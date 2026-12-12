@@ -21,8 +21,8 @@ What the groups prove:
   cycles        two real collector cycles: no collection fails, and every
                 record matches observability/schema.yml exactly.
   blocking      a real blocking chain is reported as head blocker + blocked.
-  offline       the XE parser and its IDs, the buffer and retries, and the
-                ADX script matching the schema (no database needed).
+  offline       the XE parser and its IDs, and the buffer and retries (no
+                database needed).
 """
 
 import re
@@ -391,11 +391,3 @@ def test_buffer_drops_files_past_their_age(tmp_path):
     buffer.enforce_limits()
     assert not old.exists()
 
-
-def test_adx_script_matches_the_schema():
-    script = (REPO_ROOT / "observability" / "adx" / "001_shoplite_database.kql").read_text(encoding="utf-8")
-    for table, spec in SCHEMA["tables"].items():
-        match = re.search(rf"^\.create-merge table {table} \((.*)\)$", script, re.MULTILINE)
-        assert match, f"{table} missing from the ADX script"
-        adx_columns = [part.split(":")[0].strip() for part in match.group(1).split(",")]
-        assert adx_columns == [c["name"] for c in spec["columns"]], f"{table}: ADX columns differ from schema.yml"

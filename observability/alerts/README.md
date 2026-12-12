@@ -1,5 +1,9 @@
 # observability/alerts
 
+> **Parked 2026-12-12:** only the action group `ag-shoplite-email` and the processing rule (disabled)
+> exist; no alert rules are created. Atlas investigations are started manually (CLI/dashboard) for game
+> days and evaluation. The "Created" column shows the plan if alerts are resumed.
+
 The alert rules for ShopLite, one file each, with everything needed to create them by hand in the
 Azure portal: the KQL query, threshold, how often it runs, how far back it looks, severity, and how it
 behaves outside business hours. The rules themselves live in Azure; these files are their versioned
@@ -18,28 +22,28 @@ down. Azure Monitor sends the emails; Atlas will explain alerts (Phase 7), never
 
 ## The rules
 
-| File | Rule name | Signal | Every | Sev | Outside business hours |
-|---|---|---|---|---|---|
-| [sql-blocking](sql-blocking.md) | `shoplite-sql-blocking` | `SqlBlocking_CL` | 5 min | 2 | suppressed |
-| [sql-deadlocks](sql-deadlocks.md) | `shoplite-sql-deadlocks` | `SqlXEvents_CL` | 15 min | 2 | suppressed |
-| [sql-log-backup-age](sql-log-backup-age.md) | `shoplite-sql-log-backup-age` | `SqlDatabases_CL` | 15 min | 2 | suppressed |
-| [sql-full-backup-missing](sql-full-backup-missing.md) | `shoplite-sql-full-backup-missing` | `SqlDatabases_CL` | 1 h | 2 | suppressed |
-| [sql-job-failed](sql-job-failed.md) | `shoplite-sql-job-failed` | `SqlAgentJobRuns_CL` | 15 min | 2 | suppressed |
-| [sql-restore-test-failed](sql-restore-test-failed.md) | `shoplite-sql-restore-test-failed` | `DbaRestoreTests_CL` | 15 min | 2 | suppressed |
-| [sql-restore-test-missed](sql-restore-test-missed.md) | `shoplite-sql-restore-test-missed` | `DbaRestoreTests_CL` | 1 h | 2 | suppressed |
-| [sql-log-full](sql-log-full.md) | `shoplite-sql-log-full` | `SqlDatabases_CL` | 15 min | 2 | suppressed |
-| [ops-etl-failed](ops-etl-failed.md) | `shoplite-ops-etl-failed` | `OpsEtlRuns_CL` | 15 min | 2 | suppressed |
-| [ops-vendor-feed-stale](ops-vendor-feed-stale.md) | `shoplite-ops-vendor-feed-stale` | `VendorFeed_CL` | 15 min | 3 | suppressed |
-| [ops-refresh-failed](ops-refresh-failed.md) | `shoplite-ops-refresh-failed` | `OpsRefreshRuns_CL` | 15 min | 3 | suppressed |
-| [vm-cpu-credits](vm-cpu-credits.md) | `shoplite-vm-cpu-credits` | VM metric | 5 min | 2 | suppressed |
-| [vm-data-disk](vm-data-disk.md) | `shoplite-vm-data-disk` | `Perf` (agent) | 15 min | 2 | suppressed |
-| [api-error-rate](api-error-rate.md) | `shoplite-api-error-rate` | `AppRequests` | 15 min | 2 | suppressed |
-| [api-latency](api-latency.md) | `shoplite-api-latency` | `AppRequests` | 15 min | 2 | suppressed |
-| [api-health-availability](api-health-availability.md) | `shoplite-api-health` | ping test (free) | 5 min | 2 | suppressed |
-| [monitoring-collector-heartbeat](monitoring-collector-heartbeat.md) | `shoplite-monitoring-collector-heartbeat` | `CollectorHeartbeat_CL` | 5 min | 2 | suppressed |
-| [traffic-shoppers-missing](traffic-shoppers-missing.md) | `shoplite-traffic-shoppers-missing` | `AppRequests` (`playwright/`) | 1 h | 3 | suppressed (and only fires 15:00–23:00 UTC on weekdays) |
-| [always-vm-running-off-hours](always-vm-running-off-hours.md) | `shoplite-always-vm-running-off-hours` | `Heartbeat` (agent) | 15 min | **1** | **always sent** |
-| [always-daily-cap](always-daily-cap.md) | `shoplite-always-daily-cap` | `_LogOperation` | 15 min | **1** | **always sent** |
+| File | Rule name | Signal | Every | Sev | Outside business hours | Created |
+|---|---|---|---|---|---|---|
+| [sql-blocking](sql-blocking.md) | `shoplite-sql-blocking` | `SqlBlocking_CL` | 5 min | 2 | suppressed | not yet |
+| [sql-deadlocks](sql-deadlocks.md) | `shoplite-sql-deadlocks` | `SqlXEvents_CL` | 15 min | 2 | suppressed | not yet |
+| [sql-log-backup-age](sql-log-backup-age.md) | `shoplite-sql-log-backup-age` | `SqlDatabases_CL` | 15 min | 2 | suppressed | not yet |
+| [sql-full-backup-missing](sql-full-backup-missing.md) | `shoplite-sql-full-backup-missing` | `SqlDatabases_CL` | 1 h | 2 | suppressed | not yet |
+| [sql-job-failed](sql-job-failed.md) | `shoplite-sql-job-failed` | `SqlAgentJobRuns_CL` | 15 min | 2 | suppressed | not yet |
+| [sql-restore-test-failed](sql-restore-test-failed.md) | `shoplite-sql-restore-test-failed` | `DbaRestoreTests_CL` | 15 min | 2 | suppressed | not yet |
+| [sql-restore-test-missed](sql-restore-test-missed.md) | `shoplite-sql-restore-test-missed` | `DbaRestoreTests_CL` | 1 h | 2 | suppressed | not yet |
+| [sql-log-full](sql-log-full.md) | `shoplite-sql-log-full` | `SqlDatabases_CL` | 15 min | 2 | suppressed | not yet |
+| [ops-etl-failed](ops-etl-failed.md) | `shoplite-ops-etl-failed` | `OpsEtlRuns_CL` | 15 min | 2 | suppressed | not yet |
+| [ops-vendor-feed-stale](ops-vendor-feed-stale.md) | `shoplite-ops-vendor-feed-stale` | `VendorFeed_CL` | 15 min | 3 | suppressed | not yet |
+| [ops-refresh-failed](ops-refresh-failed.md) | `shoplite-ops-refresh-failed` | `OpsRefreshRuns_CL` | 15 min | 3 | suppressed | not yet |
+| [vm-cpu-credits](vm-cpu-credits.md) | `shoplite-vm-cpu-credits` | VM metric | 5 min | 2 | suppressed | not yet |
+| [vm-data-disk](vm-data-disk.md) | `shoplite-vm-data-disk` | `Perf` (agent) | 15 min | 2 | suppressed | not yet |
+| [api-error-rate](api-error-rate.md) | `shoplite-api-error-rate` | `AppRequests` | 15 min | 2 | suppressed | not yet |
+| [api-latency](api-latency.md) | `shoplite-api-latency` | `AppRequests` | 15 min | 2 | suppressed | not yet |
+| [api-health-availability](api-health-availability.md) | `shoplite-api-health` | ping test (free) | 5 min | 2 | suppressed | not yet |
+| [monitoring-collector-heartbeat](monitoring-collector-heartbeat.md) | `shoplite-monitoring-collector-heartbeat` | `CollectorHeartbeat_CL` | 5 min | 2 | suppressed | not yet |
+| [traffic-shoppers-missing](traffic-shoppers-missing.md) | `shoplite-traffic-shoppers-missing` | `AppRequests` (`playwright/`) | 1 h | 3 | suppressed (and only fires 15:00–23:00 UTC on weekdays) | not yet |
+| [always-vm-running-off-hours](always-vm-running-off-hours.md) | `shoplite-always-vm-running-off-hours` | `Heartbeat` (agent) | 15 min | **1** | **always sent** | not yet |
+| [always-daily-cap](always-daily-cap.md) | `shoplite-always-daily-cap` | `_LogOperation` | 15 min | **1** | **always sent** | not yet |
 
 ## Conventions
 
@@ -86,6 +90,12 @@ The metric alert (`vm-cpu-credits`) and the availability test have their own ste
 
 ## Cost
 
+**While parked (2026-12-12): no rules, so no alert-rule cost.** The first batch planned for a resume is 7
+rules, about $5 a month: 2 log search rules every 5 minutes (`sql-blocking`,
+`monitoring-collector-heartbeat`, about $3.00), 4 every 15 minutes (`sql-log-full`, `sql-job-failed`,
+`api-error-rate`, `always-daily-cap`, about $2.00), and the `vm-cpu-credits` metric alert (within the
+free time series). The table below is the full plan for all 20.
+
 Log search alerts are billed per rule per month by how often they run: roughly **$1.50 at 5 minutes
 and $0.50 at 15 minutes** (owner's figures; confirm in **https://azure.microsoft.com/pricing/calculator**,
 Azure Monitor → Alert rules, and record the real total in the runbook in B7). So only the two rules
@@ -98,7 +108,7 @@ where minutes matter run every 5 minutes; everything else every 15 minutes or sl
 | Log search, every 1 h | 3: full backup missing, restore missed, shoppers missing (added 2026-11-25) | at most about $1.50 (no more than the 15-minute price) |
 | Metric | 2: CPU credits; the availability test's alert | within the free monthly time series |
 | Availability test | 1 classic URL ping test | free |
-| **Total** | | **about $10.50 a month** |
+| **Total, all 20 rules (the plan)** | | **about $10.50 a month** (the first batch of 7: about $5, above) |
 
 What the 15-minute rules give up: a deadlock burst, a failed job, a filling log, or an API error or
 latency spike is reported up to about 15 minutes later than at 5 minutes. The CPU-credits alert stays

@@ -3,7 +3,8 @@
 Step-by-step portal instructions for everything Azure Monitor needs, with the exact names and
 settings. **You create each resource by hand in the Azure portal** (https://portal.azure.com):
 Phase 5 has no Bicep, so you see every piece. Do it in the order below. Alerts come after this, in
-`observability/alerts/`; ADX and Grafana are in `observability/adx-grafana-setup.md`.
+`observability/alerts/`; Grafana is in `observability/grafana-setup.md`. (Log Analytics is the only
+telemetry store: ADX was removed on 2026-12-12.)
 
 Everything goes into the existing resource group **`rg-shoplite-prod`**, region **North Central US**
 (`northcentralus`), with the tags **`project=atlas`, `env=prod`, `app=shoplite`**, like Phase 2.
@@ -43,8 +44,8 @@ DCEs, DCRs, custom tables, the agent, and the managed identity cost nothing them
 ## 1. Log Analytics workspace
 
 > **Done 2026-11-22:** `law-shoplite-prod` created as below, **31-day retention**, **0.5 GB/day daily
-> cap**. Kept here as the record of how (and to recreate it). Grafana uses it from the start: it reaches
-> ADX through it (`observability/adx-grafana-setup.md` step 5).
+> cap**. Kept here as the record of how (and to recreate it). Grafana reads everything from it
+> (`observability/grafana-setup.md`).
 
 Portal search: **Log Analytics workspaces** → **Create**.
 
@@ -264,7 +265,7 @@ time; a new custom table can take up to 15 minutes for its first rows.
 // The collector is alive: one row a minute
 CollectorHeartbeat_CL
 | top 10 by TimeGenerated desc
-| project TimeGenerated, CycleSeconds, QueriesFailed, FailedCollections, SqlOk, LogAnalyticsOk, AdxOk, BufferedRecords
+| project TimeGenerated, CycleSeconds, QueriesFailed, FailedCollections, SqlOk, LogAnalyticsOk, BufferedRecords
 ```
 
 ```kusto

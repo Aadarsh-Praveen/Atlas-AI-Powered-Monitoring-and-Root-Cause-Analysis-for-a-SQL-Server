@@ -12,7 +12,6 @@ queue). You run every step; nothing here is automated. Decisions behind it: Phas
       │  tools, in process, read-only
       ├──▶ prod-sql-01:1433 (atlas_reader)   private, from snet-atlas only
       ├──▶ Log Analytics law-shoplite-prod   managed identity id-atlas
-      ├──▶ ADX shoplite                      app registration app-atlas-reader
       ├──▶ vendor Postgres (Neon)            shoplite_reader
       └──▶ Foundry foundry-ai-atlas          managed identity id-atlas
 ```
@@ -199,22 +198,20 @@ done
 | Log Analytics Reader | `law-shoplite-prod` | the Log Analytics tools |
 | Cognitive Services User | `foundry-ai-atlas` | the model (the same role your account has, `atlas/setup/foundry.md`) |
 
-**ADX** (decision: the free cluster can't grant a managed identity): an app registration,
-**`app-atlas-reader`**, Viewer on `shoplite` only.
-
-1. Entra ID → App registrations → **New registration** → `app-atlas-reader`, single tenant, no
-   redirect URI. Note its **Application (client) ID**.
-2. Certificates & secrets → **New client secret** (description `atlas`, 12 months). Copy the value
-   now; write the expiry date into runbook §23.
-3. In the ADX web UI on database **`shoplite`** (needs Database Admin):
-   ```kusto
-   .add database shoplite viewers ('aadapp=<application-client-id>;<tenant-id>') 'app-atlas-reader (Atlas, Phase 7)'
-   ```
-   Only `shoplite`, not `shoplite_dev`: production Atlas reads production history.
+**No ADX** (removed 2026-12-12): Log Analytics is the only telemetry store, read with `id-atlas`'s
+Log Analytics Reader role above. There's no `app-atlas-reader` any more: if you created it, delete it
+(Entra ID → App registrations), and on an environment created before then remove its leftovers:
+`az containerapp job update -g "$RG_ATLAS" -n job-atlas-worker --remove-env-vars ATLAS_ADX_CLUSTER_URI
+ATLAS_ADX_TENANT_ID ATLAS_ADX_CLIENT_ID ATLAS_ADX_CLIENT_SECRET`, then
+`az containerapp job secret remove -g "$RG_ATLAS" -n job-atlas-worker --secret-names adx-secret`.
+(Atlas ignores those settings anyway; this only tidies.)
 
 ---
 
 ## 5. The webhook's Entra app (the secure webhook's audience)
+
+> **Skip while alerts are parked** (2026-12-12: no alert rules exist; investigations are started by hand,
+> from the CLI or the dashboard). Do this section when alerts are resumed.
 
 The action group's secure webhook gets a token for an app registration you create; atlas-api accepts
 only tokens for that app, from your tenant, with its app role (decision 12).
@@ -245,14 +242,11 @@ from the Passwords app again.
 ```bash
 read -s -p "Neon production branch password (the store user): " STORE_PASSWORD; echo
 read -s -p "atlas_reader password (as on prod-sql-01): " READER_PASSWORD; echo
-read -s -p "app-atlas-reader client secret: " ADX_SECRET; echo
 read -s -p "Vendor reader URL (Neon, shoplite_reader): " VENDOR_READER_URL; echo
 READ_TOKEN=$(python3 -c "import secrets; print(secrets.token_urlsafe(32))")
 echo "Read token (store it in your password manager; the dashboard and curl need it): $READ_TOKEN"
 STORE_HOST=<the production branch's DIRECT host, no -pooler>
 STORE_USER=<the production branch's user>
-ADX_URI=<the cluster's query URI, https://<cluster>.<region>.kusto.windows.net>
-ADX_APP_ID=<app-atlas-reader's client ID>
 LAW_CUSTOMER_ID=$(az monitor log-analytics workspace show -g "$RG_PROD" -n law-shoplite-prod --query customerId -o tsv)
 ```
 
@@ -292,10 +286,15 @@ The network type can't be changed later: a mistake here means section 13 (delete
 ## 8. atlas-api
 
 It needs the store, its tokens, and (since Phase 8, for the dashboard's chat) the model: no SQL
-password, no ADX secret, no vendor URL (least privilege: the Assistant reads only stored work and
+password, no vendor URL (least privilege: the Assistant reads only stored work and
 `knowledge/`). The write token is the dashboard's (decisions, "Investigate now", chat).
 
 ```bash
+# The webhook's audience: ONLY if you did section 5. While alerts are parked, leave it empty:
+# atlas-api starts and works without it, and POST /alerts answers 500 "the webhook is not configured"
+# (expected: the endpoint is closed). The empty variable simply adds nothing to --env-vars below.
+WEBHOOK_AUDIENCE=""
+# WEBHOOK_AUDIENCE="ATLAS_WEBHOOK_AUDIENCE=api://$WEBHOOK_APP_ID,$WEBHOOK_APP_ID"     # section 5 done
 WRITE_TOKEN=$(python3 -c "import secrets; print(secrets.token_urlsafe(32))")
 echo "Write token (store it in your password manager; the dashboard needs it): $WRITE_TOKEN"
 ```
@@ -310,14 +309,13 @@ az containerapp create -g "$RG_ATLAS" -n ca-atlas-api --environment cae-atlas \
              ATLAS_STORE_PASSWORD=secretref:store-password ATLAS_READ_TOKEN=secretref:read-token \
              ATLAS_WRITE_TOKEN=secretref:write-token \
              AZURE_CLIENT_ID="$ID_ATLAS_CLIENT" ATLAS_FOUNDRY_RESOURCE=foundry-ai-atlas \
-             ATLAS_WEBHOOK_AUTH=entra ATLAS_ENTRA_TENANT_ID="$TENANT" \
-             ATLAS_WEBHOOK_AUDIENCE="api://$WEBHOOK_APP_ID,$WEBHOOK_APP_ID" \
+             ATLAS_WEBHOOK_AUTH=entra ATLAS_ENTRA_TENANT_ID="$TENANT" $WEBHOOK_AUDIENCE \
   --tags project=atlas env=prod app=atlas
 
 API_FQDN=$(az containerapp show -g "$RG_ATLAS" -n ca-atlas-api --query properties.configuration.ingress.fqdn -o tsv)
 curl -s "https://$API_FQDN/health"                                            # {"status":"ok","environment":"prod"}
 curl -s -H "Authorization: Bearer $READ_TOKEN" "https://$API_FQDN/incidents"   # [] (or production's incidents)
-curl -s -o /dev/null -w "%{http_code}\n" -X POST "https://$API_FQDN/alerts"    # 401: no token, refused
+curl -s -o /dev/null -w "%{http_code}\n" -X POST "https://$API_FQDN/alerts"    # 401 with section 5 done; 500 while alerts are parked (expected)
 ```
 
 `ATLAS_ENVIRONMENT=prod` comes from the image. `AZURE_CLIENT_ID` and `ATLAS_FOUNDRY_RESOURCE` are for
@@ -343,15 +341,14 @@ az containerapp job create -g "$RG_ATLAS" -n job-atlas-worker --environment cae-
   --mi-user-assigned "$ID_ATLAS" --cpu 0.5 --memory 1.0Gi \
   --command "python" --args "-m" "atlas.api.worker" "--drain" \
   --secrets store-password="$STORE_PASSWORD" reader-password="$READER_PASSWORD" \
-            adx-secret="$ADX_SECRET" vendor-reader-url="$VENDOR_READER_URL" \
+            vendor-reader-url="$VENDOR_READER_URL" \
   --env-vars AZURE_CLIENT_ID="$ID_ATLAS_CLIENT" \
              ATLAS_FOUNDRY_RESOURCE=foundry-ai-atlas \
              ATLAS_SQL_HOST="$VM_PRIVATE_IP" ATLAS_SQL_TRUST_SERVER_CERTIFICATE=true \
              ATLAS_READER_PASSWORD=secretref:reader-password \
              ATLAS_STORE_HOST="$STORE_HOST" ATLAS_STORE_USER="$STORE_USER" ATLAS_STORE_PASSWORD=secretref:store-password \
              ATLAS_LA_WORKSPACE_ID="$LAW_CUSTOMER_ID" \
-             ATLAS_ADX_CLUSTER_URI="$ADX_URI" ATLAS_ADX_TENANT_ID="$TENANT" ATLAS_ADX_CLIENT_ID="$ADX_APP_ID" \
-             ATLAS_ADX_CLIENT_SECRET=secretref:adx-secret ATLAS_VENDOR_READER_URL=secretref:vendor-reader-url \
+             ATLAS_VENDOR_READER_URL=secretref:vendor-reader-url \
              ATLAS_WORKER_ENABLED=true \
   --tags project=atlas env=prod app=atlas
 ```
@@ -359,8 +356,7 @@ az containerapp job create -g "$RG_ATLAS" -n job-atlas-worker --environment cae-
 What each setting is for:
 - **`AZURE_CLIENT_ID`**: tells the Azure sign-in library (DefaultAzureCredential) which
   user-assigned identity to use (Microsoft: you must name it explicitly). It's `id-atlas`'s client
-  ID, **not** a secret, and not `app-atlas-reader`'s (ADX has its own `ATLAS_ADX_*` settings, so the
-  two never mix).
+  ID, **not** a secret.
 - **`ATLAS_SQL_TRUST_SERVER_CERTIFICATE=true`**: SQL Server's certificate on the VM is self-signed
   (Phase 2); the connection is still encrypted, and it never leaves the VNet.
 - **`--replica-retry-limit 1`**: Microsoft's advice for jobs that platform maintenance may interrupt.
@@ -450,6 +446,8 @@ Resume traffic (step 10.1 of the maintenance window).
    ```
    Expect **Succeeded**, and in the portal (job → Execution history → the run → Console logs):
    `queue drained: 0 incident(s) investigated`.
+**Steps 2–3: skip while alerts are parked** (2026-12-12: no alert rules exist; they need section 5).
+
 2. **Connect the action group** (`ag-shoplite-email`, Azure portal → Monitor → Alerts → Action
    groups → Edit → Actions): **+ Secure webhook**, name `atlas-api`, Object ID = **`app-atlas-webhook`'s
    Object ID**, URI = `https://<API_FQDN>/alerts`, **Enable the common alert schema: Yes**. Save. The
@@ -461,6 +459,9 @@ Resume traffic (step 10.1 of the maintenance window).
 ---
 
 ## 12. Confirm the secure webhook's token (decision 12)
+
+> **Skip while alerts are parked** (2026-12-12: no alert rules exist; investigations are started by hand,
+> from the CLI or the dashboard). Do this section when alerts are resumed.
 
 Microsoft doesn't document the token's audience, issuer or roles, so the first call decides. In
 the portal: `ca-atlas-api` → **Log stream** (or Monitoring → Logs), during the test in 11.3.
@@ -504,14 +505,15 @@ The environment is what carries the static public IP and the Standard Load Balan
 Removing it stops those charges; everything slow to set up stays.
 
 **Kept:** the registry and its images, `id-atlas` and `id-github-atlas` and their roles, the subnet
-and the NSG rule (Bicep), the Windows Firewall rules, `app-atlas-reader`, `app-atlas-webhook`, the
+and the NSG rule (Bicep), the Windows Firewall rules, `app-atlas-webhook`, the
 Neon store and its data.
 
 **Tear down** (in this order; Microsoft doesn't say whether deleting an environment deletes its apps,
 so delete them first):
 
 1. Action group `ag-shoplite-email` → **remove the `atlas-api` webhook action** (otherwise every
-   alert retries against a dead URL; the email keeps working).
+   alert retries against a dead URL; the email keeps working). Skip while alerts are parked: there's
+   no webhook action.
 2. ```bash
    az containerapp job delete -g "$RG_ATLAS" -n job-atlas-worker --yes
    az containerapp delete -g "$RG_ATLAS" -n ca-atlas-api --yes
@@ -527,10 +529,11 @@ Alerts meanwhile are email-only; nothing is queued.
 
 1. Section 6: paste the secrets from the Passwords app (migrations are already applied).
 2. Sections 7, 8, 9: the environment, atlas-api, the job.
-3. Sections 11.2–11.3: the action group's secure webhook with the **new** `https://<API_FQDN>/alerts`.
+3. Sections 11.2–11.3: the action group's secure webhook with the **new** `https://<API_FQDN>/alerts`
+   (skip while alerts are parked).
 4. **Vercel → the dashboard project → Environment Variables → `ATLAS_API_URL` = the new `https://<API_FQDN>`
    → Redeploy** (a deployment keeps the values it was built with; `atlas/setup/vercel-dashboard.md`).
-5. Section 12 if the token check isn't confirmed yet; section 10's VM changes stay done, repeat only its
+5. Section 12 if the token check isn't confirmed yet (skip while alerts are parked); section 10's VM changes stay done, repeat only its
    10.3 checks.
 
 About 20 minutes. No custom domain for now (decided 2026-12-11): the address changes and these steps follow it.
@@ -542,10 +545,10 @@ About 20 minutes. No custom domain for now (decided 2026-12-11): the address cha
 - [ ] 0. Priced; monthly total written into runbook §23
 - [ ] 2. What-if showed only the NSG rule and the subnet; deployed; `SUBNET_ID` noted
 - [ ] 3. Registry; `id-github-atlas` (AcrPush); GitHub secret and variable; first image pushed
-- [ ] 4. `id-atlas` with AcrPull, Log Analytics Reader, Cognitive Services User; `app-atlas-reader` Viewer on `shoplite`; secret expiry in §23
-- [ ] 5. `app-atlas-webhook`, App ID URI, Microsoft's script run
+- [ ] 4. `id-atlas` with AcrPull, Log Analytics Reader, Cognitive Services User (no ADX: Log Analytics only)
+- [ ] 5. `app-atlas-webhook`, App ID URI, Microsoft's script run (**skip while alerts are parked**)
 - [ ] 6. Migrations 001–004 on the `production` branch
-- [ ] 7–9. Environment, atlas-api (health 200, `/alerts` 401 without a token), the job
+- [ ] 7–9. Environment, atlas-api (health 200; `/alerts` 401 without a token, or 500 while alerts are parked), the job
 - [ ] 10. 🔧 Maintenance window: listener checked, firewall exception, all six checks as expected
-- [ ] 11. Job run succeeded; secure webhook on the action group; test received (ignored)
-- [ ] 12. Token claims confirmed (or the fallback chosen and recorded)
+- [ ] 11. Job run succeeded (secure webhook and test: **skip while alerts are parked**)
+- [ ] 12. Token claims confirmed (or the fallback chosen and recorded) (**skip while alerts are parked**)

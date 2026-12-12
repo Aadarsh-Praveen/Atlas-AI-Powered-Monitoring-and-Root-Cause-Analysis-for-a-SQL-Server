@@ -2,7 +2,7 @@
 destination has accepted them.
 
 Every cycle's records are written here FIRST, then sent. So when Log
-Analytics or ADX is unreachable (network blip, Azure incident, expired
+Analytics is unreachable (network blip, Azure incident, expired
 secret), nothing is lost: the files stay, and the next cycles retry them,
 oldest first. The collector's watermarks only move forward once records are
 in a file here (main.py), which is what makes delivery "at least once".
@@ -17,7 +17,7 @@ every file.
 Limits, so a long outage can't fill the disk or send data nobody can use:
     max_age   files older than this are deleted unsent. Log Analytics doesn't
               accept records much older than two days, so its buffer keeps 47
-              hours; ADX has no such rule and keeps 7 days.
+              hours.
     max_bytes when a destination's folder is larger than this, the oldest
               files are deleted first.
 Every deletion of unsent data is logged with how many records it lost.
@@ -37,7 +37,7 @@ FILE_NAME = re.compile(r"^(?P<stamp>\d{8}T\d{6}\d{6})_(?P<table>[A-Za-z0-9_]+)_(
 
 def to_json(record: dict) -> str:
     """One record as a JSON line. Datetimes become ISO 8601 UTC text with a Z,
-    which Log Analytics and ADX both read as datetime."""
+    which Log Analytics reads as datetime."""
     def convert(value):
         if isinstance(value, datetime):
             return value.astimezone(timezone.utc).strftime("%Y-%m-%dT%H:%M:%S.%fZ")

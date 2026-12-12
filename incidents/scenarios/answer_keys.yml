@@ -106,7 +106,7 @@ incidents:
   blocking-chain:
     category: blocking
     key_objects: ['\bdbo\.inventory\b|\binventory\b', '\bssms\b|management studio']
-    evidence_tools: [blocking_chains, active_requests, current_waits, extended_events, adx_query, log_analytics_query]
+    evidence_tools: [blocking_chains, active_requests, current_waits, extended_events, log_analytics_query]
     fix_classes: [end_blocker]
   missing-index:
     category: missing_index
@@ -121,12 +121,12 @@ incidents:
   deadlock-storm:
     category: deadlock
     key_objects: ['\binventorysync\b|inventory sync', '\bdbo\.inventory\b|\binventory\b']
-    evidence_tools: [extended_events, adx_query, log_analytics_query]
+    evidence_tools: [extended_events, log_analytics_query]
     fix_classes: [fix_access_order]
   log-growth:
     category: log_growth
     key_objects: ['\bsupplier_prices_staging\b', '\bssms\b|management studio', '\bactive_transaction\b|open transaction']
-    evidence_tools: [database_files_and_log, database_state, active_requests, adx_query, log_analytics_query]
+    evidence_tools: [database_files_and_log, database_state, active_requests, log_analytics_query]
     fix_classes: [end_blocker]
   failed-job:
     category: job_failure
@@ -141,12 +141,12 @@ incidents:
   api-fault:
     category: api_dependency
     key_objects: ['\bsearch_ranking_v2\b', '\branking service\b']
-    evidence_tools: [log_analytics_query, adx_query]
+    evidence_tools: [log_analytics_query]
     fix_classes: [disable_flag]
   cpu-exhaustion:
     category: cpu
     key_objects: ['\bpricespybot\b', '\bcrawler\b']
-    evidence_tools: [log_analytics_query, adx_query, server_overview, wait_stats_delta]
+    evidence_tools: [log_analytics_query, server_overview, wait_stats_delta]
     fix_classes: [rate_limit]
   stale-vendor-feed:
     category: stale_feed

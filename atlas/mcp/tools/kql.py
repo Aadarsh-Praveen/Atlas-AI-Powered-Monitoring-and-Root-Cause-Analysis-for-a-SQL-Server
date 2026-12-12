@@ -1,5 +1,6 @@
-"""KQL over Log Analytics (recent data, Application Insights, the agent) and ADX (the
-collector's history), restricted to allow-listed tables, with time and row caps.
+"""KQL over Log Analytics (the collector's tables, Application Insights, the VM agent; 31 days),
+restricted to allow-listed tables, with time and row caps. (ADX was removed on 2026-12-12: production
+is Log Analytics only.)
 
 Unlike the SQL Server tools, the model WRITES these queries (summarize, bin,
 percentile...: too many shapes to pre-write). So each query is checked before
@@ -14,14 +15,9 @@ it's sent, conservatively: it must be ONE query on ONE allow-listed table
 Then Atlas itself adds the time window right after the table (so it applies to
 the source rows, whatever the model wrote) and a final `take`.
 
-Reads use YOUR Azure login locally (DefaultAzureCredential): Log Analytics
-Reader on the workspace and ADX Viewer on the database. Log Analytics is OFF
-locally (ATLAS_LA_WORKSPACE_ID empty): its data is production's.
-Hosted (Phase 7), Log Analytics uses the Container App's managed identity, but the
-free ADX cluster can't grant a managed identity, so ADX signs in as the app
-registration app-atlas-reader (ATLAS_ADX_CLIENT_ID/_SECRET/_TENANT_ID). Its own
-credential on purpose: the standard AZURE_CLIENT_SECRET variables would make
-DefaultAzureCredential sign in as that app for EVERYTHING, Foundry included.
+Reads use DefaultAzureCredential: Log Analytics Reader on the workspace (hosted, the Container
+App's managed identity). Log Analytics is OFF locally (ATLAS_LA_WORKSPACE_ID empty): its data is
+production's, so locally there's no KQL tool and the SQL Server tools do the work.
 """
 
 from __future__ import annotations
@@ -38,9 +34,8 @@ COLLECTOR_TABLES = (
     "VendorFeed_CL",
 )
 LA_TABLES = COLLECTOR_TABLES + ("AppRequests", "AppDependencies", "AppExceptions", "Perf", "Event", "Heartbeat")
-ADX_TABLES = COLLECTOR_TABLES + ("SqlWaitStats_Hourly", "SqlPerfCounters_Hourly", "SqlFileIo_Hourly",
-                                 "SqlTopQueries_Hourly", "SqlSessions_Hourly")
 
+# "adx" stays forbidden: Log Analytics itself can call adx() (a cross-service query).
 FORBIDDEN = {"let", "union", "join", "lookup", "search", "find", "evaluate", "invoke", "workspace", "app", "adx",
              "cluster", "database", "arg", "resource", "table", "external_table", "externaldata",
              "materialized_view", "toscalar", "materialize", "set", "view", "declare", "pattern", "alias",
@@ -98,18 +93,6 @@ def _credential(ctx):
     return ctx.cache["azure_credential"]
 
 
-def _adx_credential(ctx):
-    """app-atlas-reader when configured (hosted), else the shared login (your az login locally)."""
-    app = ctx.settings.adx_app()
-    if app is None:
-        return _credential(ctx)
-    if "adx_credential" not in ctx.cache:
-        from azure.identity import ClientSecretCredential
-        tenant_id, client_id, secret = app
-        ctx.cache["adx_credential"] = ClientSecretCredential(tenant_id, client_id, secret)
-    return ctx.cache["adx_credential"]
-
-
 def run_log_analytics(ctx, query: str, window) -> list[dict]:
     from azure.core.exceptions import HttpResponseError
     from azure.monitor.query import LogsQueryClient, LogsQueryStatus
@@ -126,23 +109,6 @@ def run_log_analytics(ctx, query: str, window) -> list[dict]:
     return _table_rows(tables[0]) if tables else []
 
 
-def run_adx(ctx, query: str, window) -> list[dict]:
-    from azure.kusto.data import ClientRequestProperties, KustoClient, KustoConnectionStringBuilder
-    from azure.kusto.data.exceptions import KustoServiceError
-    if "adx_client" not in ctx.cache:
-        kcsb = KustoConnectionStringBuilder.with_azure_token_credential(ctx.settings.adx_cluster_uri, _adx_credential(ctx))
-        ctx.cache["adx_client"] = KustoClient(kcsb)
-    properties = ClientRequestProperties()
-    properties.set_option(properties.request_timeout_option_name, QUERY_TIMEOUT)    # "servertimeout"
-    properties.set_option("truncationmaxrecords", MAX_ROWS + 1)                      # the server's own row cap
-    try:
-        response = ctx.cache["adx_client"].execute(ctx.settings.adx_database, query, properties=properties)
-    except KustoServiceError as error:
-        raise ToolError(f"ADX refused the query: {str(error).splitlines()[0]}") from None
-    table = response.primary_results[0]
-    return [row.to_dict() for row in table]
-
-
 def _table_rows(table) -> list[dict]:
     columns = [getattr(c, "name", c) for c in table.columns]      # names, whether strings or column objects
     return [dict(zip(columns, row)) for row in table.rows]
@@ -152,11 +118,10 @@ def _run(ctx, kind: str, query: str, since, until, top: int, allowed, maximum: t
     table, rest = check_query(query, allowed)
     window = parse_window(since, until, maximum=maximum)
     sent = build_query(table, rest, window, top)
-    runner = ctx.cache.get(f"{kind}_runner") or (run_log_analytics if kind == "log_analytics" else run_adx)
+    runner = ctx.cache.get(f"{kind}_runner") or run_log_analytics
     rows = runner(ctx, sent, window)
-    source = ("Log Analytics law workspace" if kind == "log_analytics"
-              else f"ADX {ctx.settings.adx_database}")
-    return evidence(f"{kind}_query", rows, source=source, window=window, limit=top, query_sent=sent)
+    return evidence(f"{kind}_query", rows, source="Log Analytics law workspace", window=window, limit=top,
+                    query_sent=sent)
 
 
 QUERY = {"type": "string", "minLength": 3, "maxLength": MAX_QUERY_CHARS,
@@ -167,29 +132,17 @@ TOP_KQL = {"type": "integer", "minimum": 1, "maximum": MAX_ROWS, "description": 
 
 
 @tool("log_analytics_query", "log_analytics", f"""
-KQL over Log Analytics (31 days; the alerting store): the collector's tables, Application
+KQL over Log Analytics (31 days, the only telemetry store): the collector's tables, Application
 Insights (AppRequests, AppDependencies, AppExceptions; counts use sum(ItemCount), 25% sampling)
 and the VM agent (Perf, Event, Heartbeat). Allowed tables: {', '.join(LA_TABLES)}. One table per
-query; the time window and a row cap are added for you. Off locally (no local workspace).""",
+query; the time window (up to 31 days, the retention) and a row cap are added for you. Off locally
+(no local workspace).""",
       {"query": QUERY, "since": SINCE, "until": UNTIL, "top": TOP_KQL}, required=["query"],
       enabled_when=lambda s: s.log_analytics_enabled)
 def log_analytics_query(ctx, query: str, since=None, until=None, top: int = DEFAULT_ROWS) -> dict:
     if not ctx.settings.log_analytics_enabled:
         raise ToolError("Log Analytics is off here (ATLAS_LA_WORKSPACE_ID is empty; locally there's no "
-                        "workspace, and production's data would mislead). Use the SQL Server tools or ADX.")
-    return _run(ctx, "log_analytics", query, since, until, top, LA_TABLES, maximum=timedelta(days=7))
+                        "workspace, and production's data would mislead). Use the SQL Server tools.")
+    # 31 days = the workspace's retention (decision B, 2026-12-12: it was 7 while ADX held the long history).
+    return _run(ctx, "log_analytics", query, since, until, top, LA_TABLES, maximum=timedelta(days=31))
 
-
-@tool("adx_query", "adx", f"""
-KQL over ADX, the collector's history (12 months; locally the test database shoplite_dev):
-the same {len(COLLECTOR_TABLES)} tables as Log Analytics (waits, counters, sessions, blocking, Extended Events,
-databases, file I/O, top queries, jobs, backups, ETL, refresh, restore tests, CommandLog, vendor
-feed, heartbeat) and 5 hourly rollups (*_Hourly) for long ranges. Allowed tables:
-{', '.join(ADX_TABLES)}. Ingestion lags about 5 minutes. One table per query; the time window and a
-row cap are added for you.""",
-      {"query": QUERY, "since": SINCE, "until": UNTIL, "top": TOP_KQL}, required=["query"],
-      enabled_when=lambda s: s.adx_enabled)
-def adx_query(ctx, query: str, since=None, until=None, top: int = DEFAULT_ROWS) -> dict:
-    if not ctx.settings.adx_enabled:
-        raise ToolError("ADX isn't configured (ATLAS_ADX_CLUSTER_URI is empty).")
-    return _run(ctx, "adx", query, since, until, top, ADX_TABLES, maximum=timedelta(days=31))

@@ -18,7 +18,7 @@
 <service>
   <id>shoplite-collector</id>
   <name>ShopLite Collector</name>
-  <description>ShopLite monitoring collector: SQL Server and operations telemetry to Log Analytics and ADX, every minute, with a heartbeat.</description>
+  <description>ShopLite monitoring collector: SQL Server and operations telemetry to Log Analytics, every minute, with a heartbeat.</description>
 
   <!-- The collector's own virtual environment (server/collector/.venv). -->
   <executable>C:\atlas\server\collector\.venv\Scripts\python.exe</executable>

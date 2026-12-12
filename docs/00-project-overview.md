@@ -27,8 +27,8 @@ continuous simulated traffic, nightly jobs, backups, and a dependency on an outs
 - Monitoring more than one server.
 - Fine-tuning models.
 - A forecasting phase (Grafana forecast panels, CPU-credit and traffic forecasts, a proactive capacity
-  agent): dropped 2026-12-10. The only forecasting is Phase 7's `capacity_forecast` tool (log used % and
-  data size, in ADX), which the telemetry specialist uses during an investigation.
+  agent): dropped 2026-12-10. Phase 7's `capacity_forecast` tool went too, with ADX (2026-12-12):
+  Atlas has no forecasting.
 
 ---
 
@@ -61,7 +61,7 @@ continuous simulated traffic, nightly jobs, backups, and a dependency on an outs
   │  atlas-api + atlas-worker (Container Apps) ── Atlas store (Neon)     │
   │  Agents (our own loop, Claude on Foundry): Commander, Database /     │
   │    Operations / Data-feed / Telemetry specialists, Auditor, Scribe   │
-  │  Read-only MCP server: SQL, KQL (Log Analytics, ADX), Postgres       │
+  │  Read-only MCP server: SQL, KQL (Log Analytics), Postgres            │
   └──────────────────────────────────┬───────────────────────────────────┘
                                      │
        Vercel                        ▼
@@ -101,16 +101,16 @@ continuous simulated traffic, nightly jobs, backups, and a dependency on an outs
   down) with its own read-only login: SQL Server internals every minute (waits, sessions, blocking,
   counters, Extended Events), database and file state every 5 minutes, Query Store every 15, plus job
   runs, backups, restore tests, the ETL, ReportingDB refreshes, maintenance, the vendor's freshness, and a
-  heartbeat. Sent to **Log Analytics** (31 days; signed in with the VM's managed identity) and to an
-  **ADX free cluster** (12 months), with the same table names in both.
+  heartbeat. Sent to **Log Analytics** (31 days; signed in with the VM's managed identity). (An ADX
+  free cluster with 12 months of history was used until 2026-12-12, then removed: Log Analytics only.)
 - **Azure Monitor Agent:** performance counters and Windows event logs, including SQL Server's entries
   in the Application log (the agent can't read the UTF-16 ERRORLOG file).
 - **Application Insights for the API** (OpenTelemetry): requests, SQL calls as dependencies, exceptions,
   sampled, tagged with the synthetic-source header. (Browser telemetry and deployment markers: later.)
 - **Azure Monitor alert rules**: simple, symptom-based thresholds that email the owner, suppressed
   outside business hours except two always-on rules; the webhook to the Atlas API is added in Phase 7.
-- **Grafana Cloud** dashboards (as code) over Log Analytics, and over ADX through Log Analytics'
-  `adx()` cross-service queries (one free data source; Grafana's ADX plugin is Enterprise-only).
+- **Grafana Cloud** dashboards (as code) over Log Analytics and the VM's metrics (one free data
+  source, Azure Monitor; 31 days).
 - **An incident injector** that causes realistic problems on purpose and reverts them, recording a
   hidden ground truth in its own storage account; Atlas's knowledge is limited to `knowledge/` and it
   never sees the injector or its answers.
@@ -130,15 +130,15 @@ continuous simulated traffic, nightly jobs, backups, and a dependency on an outs
   - *Database specialist:* sessions, blocking, waits, Query Store and plans, indexes, files and log.
   - *Operations specialist:* jobs, backups and the log chain, restore tests, maintenance, ETL and refresh runs.
   - *Data-feed specialist:* vendor freshness, the data contract, ETL failures caused upstream.
-  - *Telemetry specialist:* API requests and dependencies, Log Analytics and ADX history, a short capacity forecast
-    (`capacity_forecast`: log used % and data size; Atlas's only forecasting).
+  - *Telemetry specialist:* Log Analytics (production, up to 31 days): API requests and dependencies,
+    the collector's tables, the VM agent's counters and events.
   - *Auditor:* challenges the proposed diagnosis before it's accepted (may send it back once).
   - *Scribe:* writes the report's prose and a dashboard summary.
   Specialists return findings, not verdicts. Later: the *Assistant* (dashboard chat, Phase 8) and,
   optionally, a scheduled-checks auditor (backups, restores, logins, configuration).
   **As built in Phase 7** (`atlas/README.md`, `atlas/setup/azure-hosting.md`): the team on a shared loop
   (`agents/engine.py`), one budget per incident ($2.00, 80 tool calls, 600,000 tokens); an unapproved
-  diagnosis is stored as *unreviewed*; incident memory per environment; 28 tools. Hosted in
+  diagnosis is stored as *unreviewed*; incident memory per environment; 26 tools (since 2026-12-12, without ADX and `capacity_forecast`). Hosted in
   `rg-atlas` (North Central US): `ca-atlas-api` and the job `job-atlas-worker` in a Container Apps
   environment inside the VM's VNet (subnet `snet-atlas`, the only source allowed to reach SQL Server
   on 1433, read-only), images in ACR Basic, built by GitHub Actions.
@@ -148,7 +148,7 @@ continuous simulated traffic, nightly jobs, backups, and a dependency on an outs
   Assistant in atlas-api (stored work, `knowledge/`, memory; cited; $0.10 and 90 s per answer); "Investigate
   now" capped at 5 per day.
 - **One read-only MCP server** (local, stdio), its tools grouped by module (SQL Server, Log Analytics,
-  ADX, vendor Postgres, knowledge) so it can be split into separate servers later.
+  vendor Postgres, knowledge) so it can be split into separate servers later.
 - **Atlas store:** **Neon Postgres** (free tier, its own project `atlas-store`; branch `dev` for local
   runs, `production` for production), holding incidents, investigation steps, recommendations, human
   decisions, and chat history. Kept off the monitored server on purpose.
@@ -212,7 +212,7 @@ atlas/                      repo root
 │   ├── web/                Next.js storefront
 │   └── traffic/            Playwright personas, Locust
 ├── server/                 SQL Agent jobs, Extended Events, collector, vendor ETL, backups, ReportingDB
-├── observability/          table schema, Azure setup guides, alert definitions, ADX, Grafana dashboards
+├── observability/          table schema, Azure setup guides, alert definitions, Grafana dashboards
 ├── incidents/              the incident injector (an answer key: never given to Atlas)
 │   └── eval/               the evaluation (Phase 9): catalog, runner, scorer, report; python -m incidents.eval
 ├── atlas/

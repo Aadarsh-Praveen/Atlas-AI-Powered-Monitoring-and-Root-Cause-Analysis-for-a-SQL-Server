@@ -1,8 +1,8 @@
 # server/collector
 
 The **monitoring collector**: a small Python service on prod-sql-01 that reads SQL Server's health
-and ShopLite's operations every minute and sends them to **Log Analytics** (31 days, alerts) and
-**ADX** (12 months, Grafana and forecasting). What it collects, table by table, is in
+and ShopLite's operations every minute and sends them to **Log Analytics** (31 days: Atlas, Grafana,
+and alerts when they're created; ADX was removed on 2026-12-12). What it collects, table by table, is in
 **`observability/schema.yml`**: waits, performance counters, sessions, blocking, Extended Events,
 database sizes and backup ages, file I/O, top queries, job runs, backups, ETL runs, refreshes,
 restore tests, maintenance commands, the vendor's freshness, and its own heartbeat.
@@ -19,7 +19,7 @@ monitors. When SQL Server is down, the collector keeps running and its heartbeat
 | `collect.py` | Runs the collections on their schedules (1, 5, 15 min) and builds the records |
 | `xevents.py` | Reads new events from the Extended Events files |
 | `buffer.py` | The disk buffer: records wait here until their destination accepts them |
-| `senders.py` | Log Analytics (managed identity), ADX (app registration), and print |
+| `senders.py` | Log Analytics (managed identity) and print |
 | `main.py` | The service loop: collect → store → commit → send → heartbeat |
 | `.env.example` | The VM's settings template (`server\collector\.env`); locally the root `.env` is enough |
 | `requirements.txt` | Its packages, in its own `.venv` |
@@ -37,7 +37,7 @@ Every minute, `main.py`:
 4. **sends** each destination's buffered files, oldest first. A failure leaves the files and backs
    off that destination (1 minute, doubling, at most 15);
 5. writes a **heartbeat** row: cycle time, failed collections and the last error, `SqlOk`,
-   `LogAnalyticsOk`, `AdxOk`, and how many records are waiting.
+   `LogAnalyticsOk`, and how many records are waiting.
 
 **At-least-once delivery:** after a crash or a failed send, a batch can arrive twice, never zero
 times. Every event table has a `unique_id` column (schema.yml) to filter duplicates when querying:
@@ -113,7 +113,7 @@ watermarks, so each new run starts from the last 24 hours again.)
 | `test_monitor_cannot_touch_business_data` | A grant is too broad |
 | `test_cycles_run_without_failures`, `test_every_record_matches_the_schema` | A collection fails, or a record doesn't match `schema.yml` (the message lists the column) |
 | `test_blocking_chain_is_reported` | The blocking collection misses a chain it should see (uses the local `sa` from the root `.env`, only to create the chain) |
-| offline tests | The XE parser, the buffer, or the ADX script vs the schema |
+| offline tests | The XE parser or the buffer |
 
 ### The permission question (settled)
 
@@ -153,8 +153,8 @@ server\collector\.venv\Scripts\pip install -r server\collector\requirements.txt
 ```
 
 **3. Settings, locked down.** Production values: `XE_FILE_PATTERN=F:\XE\ShopLite_Diagnostics*.xel`,
-`COLLECTOR_DATA_DIR=F:\collector`, the vendor URL (Neon, `?sslmode=require`), and the Log Analytics and
-ADX values from the setup guide:
+`COLLECTOR_DATA_DIR=F:\collector`, the vendor URL (Neon, `?sslmode=require`), and the Log Analytics
+values from the setup guide:
 
 ```powershell
 Copy-Item server\collector\.env.example server\collector\.env
@@ -180,7 +180,7 @@ cd C:\atlas\server\collector
 .\.venv\Scripts\python.exe main.py --once
 ```
 
-The log line says how many rows and failed collections. `LogAnalyticsOk`/`AdxOk` problems show as
+The log line says how many rows and failed collections. `LogAnalyticsOk` problems show as
 warnings (`send failed ...`).
 
 **6. Install the service** (WinSW v2.12.0, the same `WinSW-x64.exe` as the API):
@@ -195,7 +195,7 @@ Get-Content F:\Logs\collector\shoplite-collector.out.log -Tail 20 -Wait     # on
 ```
 
 **7. Check data arrives** (setup guide, "Check that data arrives"):
-`CollectorHeartbeat_CL | top 5 by TimeGenerated desc` in Log Analytics, and the same query in ADX.
+`CollectorHeartbeat_CL | top 5 by TimeGenerated desc` in Log Analytics.
 
 ### Changing the service definition
 
@@ -232,7 +232,6 @@ SELECT permission_name FROM sys.fn_my_permissions(NULL, 'SERVER');   -- VIEW SER
 | `QueriesFailed > 0` | `FailedCollections` names every failure (e.g. `top_queries, databases[master]`); the log has a `collection ... failed:` line with each full message. Usual causes: a timeout under heavy load, a missing permission, a database being restored |
 | `LogAnalyticsOk = false`, 403 | The VM's managed identity lacks "Monitoring Metrics Publisher" on the data collection rules (setup guide) |
 | `LogAnalyticsOk = false`, 404 or "stream" errors | Wrong DCE URL or DCR immutable ID, or a custom table/stream is missing |
-| `AdxOk = false`, 401/403 | The app registration's secret expired or it lacks the `ingestor` role on the database |
-| `BufferedRecords` keeps growing | A destination is unreachable; data is safe on `F:` until the buffer's age or size limit (warnings in the log) |
+| `BufferedRecords` keeps growing | Log Analytics is unreachable; data is safe on `F:` until the buffer's age or size limit (warnings in the log) |
 | No `SqlXEvents_CL` rows | No events yet (normal on a quiet server), or `XE_FILE_PATTERN` doesn't match the session's files |
 | Duplicate rows | Expected now and then (at-least-once); filter by the table's `unique_id` |

@@ -5,7 +5,7 @@ Layered like every component (tools/envconfig.py): real environment variables
 enough; a hosted Atlas (Phase 7) gets its own file with LOAD_ROOT_ENV=false.
 
 Nothing is required just to load the settings: each part (the model, the
-store, SQL Server, Log Analytics, ADX, the vendor) is checked when it's USED,
+store, SQL Server, Log Analytics, the vendor) is checked when it's USED,
 with a message naming the missing variable. So unit tests, `atlas show`, or a
 tool that doesn't need the model all work with a partial .env.
 
@@ -26,8 +26,6 @@ from envconfig import load_layers, postgres_url, setting, vendor_url  # noqa: E4
 
 # The local defaults. Production values come from the hosted Atlas's own .env (Phase 7).
 DEFAULT_MODEL = "claude-sonnet-5-5"            # Foundry's deployment name defaults to the model ID
-# ADX database by environment: locally the test database the local collector feeds, never history.
-DEFAULT_ADX_DATABASE = {"local": "shoplite_dev", "prod": "shoplite"}
 # The ShopLite_Diagnostics session's files (server/jobs/sql/010_server_settings_and_xe.sql).
 DEFAULT_XE_FILES = {"local": "/var/opt/mssql/xe/ShopLite_Diagnostics*.xel",
                     "prod": "F:\\XE\\ShopLite_Diagnostics*.xel"}
@@ -94,10 +92,6 @@ class Settings:
     # production's data would send a local investigation the wrong way)
     la_workspace_id: str | None
 
-    # ADX (query URI, not the collector's ingest- URI)
-    adx_cluster_uri: str | None
-    adx_database: str
-
     # The vendor's Postgres, as the read-only shoplite_reader
     vendor_reader_url: str | None
 
@@ -140,11 +134,6 @@ class Settings:
     # An 'investigating' incident claimed longer ago than this was abandoned: just over the job's
     # 30-minute replicaTimeout, after which the platform has stopped the run.
     worker_stale_minutes: int = 35
-    # ADX as the app registration app-atlas-reader (hosted; the free cluster can't grant a managed
-    # identity). All three or none; none = the shared Azure login.
-    adx_tenant_id: str | None = None
-    adx_client_id: str | None = None
-    adx_client_secret: str | None = None
 
     # ---- the dashboard (Phase 8) ----
     write_token: str | None = None                  # ATLAS_WRITE_TOKEN: decisions, "Investigate now", chat
@@ -183,21 +172,6 @@ class Settings:
     def log_analytics_enabled(self) -> bool:
         return bool(self.la_workspace_id)
 
-    @property
-    def adx_enabled(self) -> bool:
-        return bool(self.adx_cluster_uri)
-
-    def adx_app(self) -> tuple[str, str, str] | None:
-        """(tenant, client ID, secret) for app-atlas-reader, or None to use the shared login."""
-        parts = {"ATLAS_ADX_TENANT_ID": self.adx_tenant_id, "ATLAS_ADX_CLIENT_ID": self.adx_client_id,
-                 "ATLAS_ADX_CLIENT_SECRET": self.adx_client_secret}
-        if not any(parts.values()):
-            return None
-        missing = [name for name, value in parts.items() if not value]
-        if missing:
-            raise SettingsError(f"ADX's app registration is half configured: set {', '.join(missing)} too "
-                                "(or none of the three, to use your Azure login)")
-        return self.adx_tenant_id, self.adx_client_id, self.adx_client_secret
 
 
 def _value(name: str, environ, default: str | None = None, secret: bool = False) -> str | None:
@@ -296,8 +270,6 @@ def load_settings(environ=None, load_files: bool = True) -> Settings:
         store_password=_value("ATLAS_STORE_PASSWORD", env, secret=True),
         store_sslmode=setting("ATLAS_STORE_SSLMODE", default="require", environ=env),   # Neon requires TLS
         la_workspace_id=_value("ATLAS_LA_WORKSPACE_ID", env),
-        adx_cluster_uri=_value("ATLAS_ADX_CLUSTER_URI", env),
-        adx_database=setting("ATLAS_ADX_DATABASE", default=DEFAULT_ADX_DATABASE[environment], environ=env),
         # Neon's URL as given in production; locally built from the root .env's parts (encoded).
         vendor_reader_url=vendor_url("reader", explicit="ATLAS_VENDOR_READER_URL", environ=env),
         # Comma-separated paths relative to knowledge/, e.g. runbooks/diagnostic-notes.md
@@ -332,9 +304,6 @@ def load_settings(environ=None, load_files: bool = True) -> Settings:
         worker_days=_days(setting("ATLAS_WORKER_DAYS", default="mon,tue,wed,thu,fri", environ=env)),
         worker_hours=_hours(setting("ATLAS_WORKER_HOURS", default=DEFAULT_WORKER_HOURS, environ=env)),
         worker_stale_minutes=_int("ATLAS_WORKER_STALE_MINUTES", 35, env),
-        adx_tenant_id=_value("ATLAS_ADX_TENANT_ID", env),
-        adx_client_id=_value("ATLAS_ADX_CLIENT_ID", env),
-        adx_client_secret=_value("ATLAS_ADX_CLIENT_SECRET", env, secret=True),
         write_token=_value("ATLAS_WRITE_TOKEN", env, secret=True),
         manual_per_day=_int("ATLAS_MANUAL_PER_DAY", 5, env),
         chat_message_max_cost_usd=_decimal("ATLAS_CHAT_MESSAGE_MAX_COST_USD", Decimal("0.10"), env),

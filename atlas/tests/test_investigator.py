@@ -203,7 +203,7 @@ def test_an_alert_becomes_an_incident_with_a_window_around_it():
 def test_the_prompt_has_a_version_and_the_schema_is_valid():
     import jsonschema
     text, version = inv.load_prompt()
-    assert version == "investigator-1.3" and inv.SUBMIT in text
+    assert version == "investigator-1.4" and inv.SUBMIT in text
     assert "<!--" not in text and "prompt_version" not in text          # maintainer notes aren't sent
     jsonschema.Draft202012Validator.check_schema(inv.load_schema())
     assert inv.diagnosis_problems(good_diagnosis(), inv.load_schema(), [("toolu_1", "blocking_chains")]) == []

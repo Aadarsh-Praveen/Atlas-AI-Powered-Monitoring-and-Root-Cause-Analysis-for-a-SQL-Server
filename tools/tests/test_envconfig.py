@@ -63,7 +63,7 @@ def test_root_only_when_the_component_has_no_file(files):
 
 
 def test_an_empty_value_doesnt_block_a_lower_layer(files):
-    # e.g. the component file ships "ADX_INGEST_URI=" empty: the root value still applies.
+    # e.g. the component file ships "LA_DCE_ENDPOINT=" empty: the root value still applies.
     root, component = files("VALUE=from-root\n", "VALUE=\n")
     env = {}
     load_layers(component, root, env)

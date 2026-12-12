@@ -10,7 +10,6 @@
     "LastError": "example",
     "BufferedRecords": 1,
     "SqlOk": true,
-    "LogAnalyticsOk": true,
-    "AdxOk": true
+    "LogAnalyticsOk": true
   }
 ]

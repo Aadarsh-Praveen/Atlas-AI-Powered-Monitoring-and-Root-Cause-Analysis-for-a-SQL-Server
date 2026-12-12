@@ -12,5 +12,3 @@ psycopg[binary]>=3.2,<4           # the vendor check (Postgres, read-only)
 
 azure-identity>=1.17,<2           # the VM's managed identity, for Log Analytics
 azure-monitor-ingestion>=1.0.4,<2 # Logs Ingestion API client
-azure-kusto-data>=4.6,<6          # ADX connection and sign-in
-azure-kusto-ingest>=4.6,<6        # ADX queued ingestion (same major version as azure-kusto-data)

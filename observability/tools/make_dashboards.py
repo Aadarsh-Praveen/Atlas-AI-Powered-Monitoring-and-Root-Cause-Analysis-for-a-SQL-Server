@@ -17,35 +17,24 @@ source, a KQL query, a unit. Change a panel here, re-run, re-import.
         after import. Reads no .env; any Python 3. The different file names
         are on purpose: Grafana's file picker shows only the name.
 
-ONE data source for everything: Grafana's free Azure Monitor data source.
-Grafana's Azure Data Explorer data source is an Enterprise plugin (Grafana
-Cloud Pro/Advanced or Enterprise only): it stops working when a trial ends.
-So ADX is reached THROUGH Log Analytics, with a cross-service query:
+ONE data source for everything: Grafana's free Azure Monitor data source, with
+Log Analytics Reader on the workspace for Grafana's app registration
+(observability/grafana-setup.md).
 
-    adx("<cluster URI>/<database>").SqlWaitStats_CL | where ...
-
-Log Analytics passes the caller's identity on to ADX, so Grafana's app
-registration needs Log Analytics Reader on the workspace AND Viewer on the
-ADX database (observability/adx-grafana-setup.md).
-
-What each panel reads, chosen per panel:
-  ADX history (adx())      the collector's tables, for the selected time range;
-                           months of history; ingestion lags about 5 minutes
-  Log Analytics            near-real-time collector data, and what only lives
-                           there: Application Insights (AppRequests, ...) and
-                           the agent's Perf, Event, Heartbeat
+What each panel reads:
+  Log Analytics            the collector's tables (SQL Server and operations),
+                           Application Insights (AppRequests, ...) and the
+                           agent's Perf, Event, Heartbeat. 31 days: a time
+                           range further back than that shows nothing.
   Azure metrics            the VM's platform metrics (CPU credits, CPU)
+(Until 2026-12-12 the history panels read ADX through Log Analytics' adx();
+ADX was removed, and they now query Log Analytics directly.)
 
 Every dashboard has the same variables, so nothing specific to your Grafana
 stack or Azure subscription is written into the files:
   azmon           the Azure Monitor data source (picked from a list after import)
   workspace       the Log Analytics workspace's resource ID
   subscription    the Azure subscription ID (for the VM metrics)
-  adx_cluster     the ADX cluster URI, e.g. https://<name>.<region>.kusto.windows.net
-  adx_database    the ADX database: shoplite (shoplite_dev to test against test data)
-
-If cross-service queries ever stop working, ADX's own dashboards (in the ADX
-web UI) read the same tables directly: observability/grafana/README.md.
 
 KQL macros the data sources fill in: $__timeFilter(TimeGenerated) (the
 dashboard's time range) and $__timeInterval / $__interval (a bin size that
@@ -56,7 +45,6 @@ fits the panel's width). Event tables are de-duplicated by their unique_id
 import argparse
 import copy
 import json
-import re
 import sys
 from pathlib import Path
 
@@ -73,25 +61,6 @@ VM = {"resourceGroup": "rg-shoplite-prod", "resourceName": "prod-sql-01",
 # -----------------------------------------------------------------------------
 # Targets (one query each)
 # -----------------------------------------------------------------------------
-# The ADX database, as Log Analytics' adx() function addresses it (both parts are variables).
-ADX_SOURCE = 'adx("${adx_cluster}/${adx_database}")'
-# A collector table name (they all end in _CL) not already preceded by "." (already wrapped).
-COLLECTOR_TABLE = re.compile(r"(?<![.\w])([A-Za-z][A-Za-z0-9]*_CL)\b")
-
-
-def adx(kql: str, table: bool = False) -> dict:
-    """A query on ADX's history, sent through Log Analytics: every collector
-    table is wrapped as adx("<cluster>/<database>").<table>. The panels below
-    stay written as plain KQL (SqlWaitStats_CL | ...), easy to read and to
-    paste into the ADX web UI; the wrapping happens here, so none is missed.
-
-    Every ADX query MUST filter time itself ($__timeFilter(TimeGenerated)):
-    "The Log Analytics Query API doesn't pass the time filter" to ADX
-    (Microsoft, "Correlate data in Azure Data Explorer ... with data in a Log
-    Analytics workspace"). Without it a panel would read all 12 months."""
-    return la(COLLECTOR_TABLE.sub(lambda m: f"{ADX_SOURCE}.{m.group(1)}", kql), table)
-
-
 def la(kql: str, table: bool = False) -> dict:
     return {"refId": "A", "datasource": {"type": AZMON_TYPE, "uid": "${azmon}"},
             "queryType": "Azure Log Analytics",
@@ -200,10 +169,6 @@ VARIABLES = [
               "Microsoft.OperationalInsights/workspaces/law-shoplite-prod"},
     {"name": "subscription", "label": "Subscription ID", "type": "textbox", "hide": 0,
      "query": "<subscription-id>"},
-    {"name": "adx_cluster", "label": "ADX cluster URI", "type": "textbox", "hide": 0,
-     "query": "https://<cluster>.<region>.kusto.windows.net"},
-    {"name": "adx_database", "label": "ADX database", "type": "textbox", "hide": 0,
-     "query": "shoplite"},
 ]
 
 
@@ -255,12 +220,12 @@ def overview() -> dict:
             AppRequests | where $__timeFilter(TimeGenerated)
             | summarize Requests = sum(ItemCount), ServerErrors = sumif(ItemCount, ResultCode startswith "5")
                 by bin(TimeGenerated, 1m)""")),
-        ts("SQL Server batch requests per second", adx("""
+        ts("SQL Server batch requests per second", la("""
             SqlPerfCounters_CL | where $__timeFilter(TimeGenerated) and CounterName == "Batch Requests/sec"
             | summarize BatchRequestsPerSec = avg(Value) by bin(TimeGenerated, $__timeInterval)""")),
         ts("VM CPU credits remaining", metric("CPU Credits Remaining"),
            description="Burstable VM: near zero = throttled. The alert fires below 30."),
-        ts("What SQL Server waited on (seconds per interval, top 6)", adx("""
+        ts("What SQL Server waited on (seconds per interval, top 6)", la("""
             let top = SqlWaitStats_CL | where $__timeFilter(TimeGenerated)
                 | summarize Total = sum(WaitTimeMs) by WaitType | top 6 by Total | project WaitType;
             SqlWaitStats_CL | where $__timeFilter(TimeGenerated) and WaitType in (top)
@@ -276,9 +241,9 @@ def overview() -> dict:
 
 def sql_server() -> dict:
     return dashboard("shoplite-sql-server", "ShopLite: SQL Server",
-                     "SQL Server internals over time (ADX history, via Log Analytics): waits, workload, sessions, blocking, "
+                     "SQL Server internals over time (Log Analytics, 31 days): waits, workload, sessions, blocking, "
                      "deadlocks, top queries, logs, and file I/O.", [
-        ts("Waits by type (seconds per interval, top 8)", adx("""
+        ts("Waits by type (seconds per interval, top 8)", la("""
             let top = SqlWaitStats_CL | where $__timeFilter(TimeGenerated)
                 | summarize Total = sum(WaitTimeMs) by WaitType | top 8 by Total | project WaitType;
             SqlWaitStats_CL | where $__timeFilter(TimeGenerated) and WaitType in (top)
@@ -286,35 +251,35 @@ def sql_server() -> dict:
             | order by TimeGenerated asc"""), "s", width=24, stacked=True,
            description="The best starting point for 'why is it slow?': LCK_* = blocking, PAGEIOLATCH_* = "
                        "disk reads, SOS_SCHEDULER_YIELD = CPU, WRITELOG = log writes."),
-        ts("Workload (per second)", adx("""
+        ts("Workload (per second)", la("""
             SqlPerfCounters_CL | where $__timeFilter(TimeGenerated)
             | where CounterName in ("Batch Requests/sec", "SQL Compilations/sec", "SQL Re-Compilations/sec")
             | summarize Value = avg(Value) by bin(TimeGenerated, $__timeInterval), CounterName
             | order by TimeGenerated asc""")),
-        ts("Memory: page life expectancy and grants pending", adx("""
+        ts("Memory: page life expectancy and grants pending", la("""
             SqlPerfCounters_CL | where $__timeFilter(TimeGenerated)
             | where CounterName in ("Page life expectancy", "Memory Grants Pending")
             | summarize Value = avg(Value) by bin(TimeGenerated, $__timeInterval), CounterName
             | order by TimeGenerated asc""")),
-        ts("Sessions by program", adx("""
+        ts("Sessions by program", la("""
             SqlSessions_CL | where $__timeFilter(TimeGenerated)
             | summarize Sessions = max(Sessions) by bin(TimeGenerated, $__timeInterval), ProgramName
             | order by TimeGenerated asc"""), stacked=True),
-        ts("Blocked sessions and deadlocks", adx("""
+        ts("Blocked sessions and deadlocks", la("""
             union
               (SqlBlocking_CL | where $__timeFilter(TimeGenerated) and Role == "blocked"
                | summarize Value = dcount(SessionId) by bin(TimeGenerated, $__timeInterval) | extend Series = "blocked sessions"),
               (SqlXEvents_CL | where $__timeFilter(TimeGenerated) and EventName == "xml_deadlock_report"
                | summarize Value = dcount(EventId) by bin(TimeGenerated, $__timeInterval) | extend Series = "deadlocks")
             | order by TimeGenerated asc""")),
-        table("Head blockers in the time range", adx("""
+        table("Head blockers in the time range", la("""
             SqlBlocking_CL | where $__timeFilter(TimeGenerated) and Role == "head_blocker"
             | summarize FirstSeen = min(TimeGenerated), LastSeen = max(TimeGenerated),
                         LongestTransactionSeconds = max(TransactionSeconds),
                         arg_max(TimeGenerated, ProgramName, LoginName, HostName, SessionStatus, StatementText)
                 by SessionId
             | order by LastSeen desc""", table=True)),
-        table("Top queries in the time range (Query Store, by total duration)", adx("""
+        table("Top queries in the time range (Query Store, by total duration)", la("""
             SqlTopQueries_CL | where $__timeFilter(TimeGenerated)
             | summarize arg_max(TimeGenerated, *) by EventId
             | summarize Executions = sum(Executions), TotalSeconds = round(sum(TotalDurationMs) / 1000, 1),
@@ -325,18 +290,18 @@ def sql_server() -> dict:
             | top 20 by TotalSeconds desc""", table=True), height=10,
               description="Plans above 1 = the query ran with more than one plan: a possible plan regression. "
                           "ForcedPlan 1 = a plan is forced in Query Store: the usual suspect when it's slow."),
-        ts("Transaction log used (%) by database", adx("""
+        ts("Transaction log used (%) by database", la("""
             SqlDatabases_CL | where $__timeFilter(TimeGenerated) and isnotnull(LogUsedPercent)
             | summarize LogUsedPercent = max(LogUsedPercent) by bin(TimeGenerated, $__timeInterval), DatabaseName
             | order by TimeGenerated asc"""), "percent",
            description="The log-full alert fires above 70%."),
-        ts("Average read and write latency by database file", adx("""
+        ts("Average read and write latency by database file", la("""
             SqlFileIo_CL | where $__timeFilter(TimeGenerated)
             | summarize ReadMs = sum(ReadStallMs) * 1.0 / iff(sum(Reads) == 0, 1, sum(Reads)),
                         WriteMs = sum(WriteStallMs) * 1.0 / iff(sum(Writes) == 0, 1, sum(Writes))
                 by bin(TimeGenerated, $__timeInterval), File = strcat(DatabaseName, " ", FileType)
             | order by TimeGenerated asc"""), "ms"),
-        ts("Database data size (MB)", adx("""
+        ts("Database data size (MB)", la("""
             SqlDatabases_CL | where $__timeFilter(TimeGenerated) and isnotnull(DataSizeMB)
             | summarize DataSizeMB = max(DataSizeMB) by bin(TimeGenerated, 1h), DatabaseName
             | order by TimeGenerated asc"""), "decmbytes", width=24),
@@ -346,13 +311,13 @@ def sql_server() -> dict:
 def operations() -> dict:
     return dashboard("shoplite-operations", "ShopLite: Operations",
                      "Jobs, backups, restore tests, the vendor ETL, ReportingDB, maintenance, and the vendor "
-                     "(ADX history, via Log Analytics).", [
-        bars("Job runs per day by outcome", adx("""
+                     "(Log Analytics, 31 days).", [
+        bars("Job runs per day by outcome", la("""
             SqlAgentJobRuns_CL | where $__timeFilter(TimeGenerated)
             | summarize arg_max(TimeGenerated, *) by HistoryId
             | summarize Runs = count() by TimeGenerated = startofday(TimeGenerated), Outcome
             | order by TimeGenerated asc"""), status_series=True),
-        ts("Minutes since SalesDB's last backups", adx("""
+        ts("Minutes since SalesDB's last backups", la("""
             SqlDatabases_CL | where $__timeFilter(TimeGenerated) and DatabaseName == "SalesDB"
             | summarize Log = max(datetime_diff('minute', TimeGenerated, LastLogBackupAt)),
                         Full = max(datetime_diff('minute', TimeGenerated, LastFullBackupAt)) / 60.0
@@ -360,40 +325,40 @@ def operations() -> dict:
             | project TimeGenerated, ['Log backup (minutes)'] = Log, ['Full backup (hours)'] = Full
             | order by TimeGenerated asc"""),
            description="The log backup line should saw-tooth under 15-20 minutes during business hours."),
-        table("Job runs (newest first)", adx("""
+        table("Job runs (newest first)", la("""
             SqlAgentJobRuns_CL | where $__timeFilter(TimeGenerated)
             | summarize arg_max(TimeGenerated, *) by HistoryId
             | project TimeGenerated, JobName, Outcome, DurationSeconds, FailedStepName, FailedStepMessage
             | order by TimeGenerated desc | take 100""", table=True), height=10, status_column="Outcome"),
-        ts("Backup size written (MB) by type", adx("""
+        ts("Backup size written (MB) by type", la("""
             SqlBackups_CL | where $__timeFilter(TimeGenerated) and DatabaseName == "SalesDB" and not(IsCopyOnly)
             | summarize arg_max(TimeGenerated, *) by BackupSetId
             | summarize CompressedMB = sum(CompressedMB) by bin(TimeGenerated, 1h), BackupType
             | order by TimeGenerated asc"""), "decmbytes"),
-        table("Restore tests", adx("""
+        table("Restore tests", la("""
             DbaRestoreTests_CL | where $__timeFilter(TimeGenerated)
             | summarize arg_max(TimeGenerated, *) by RunId
             | project TimeGenerated, Status, RestoreSeconds, CheckdbSeconds, LogBackupsRestored, RestoredTo, ErrorMessage
             | order by TimeGenerated desc""", table=True), width=12, status_column="Status",
               description="RestoreSeconds is the measured recovery time (RTO)."),
-        table("Vendor ETL runs", adx("""
+        table("Vendor ETL runs", la("""
             OpsEtlRuns_CL | where $__timeFilter(TimeGenerated)
             | summarize arg_max(TimeGenerated, *) by RunId
             | project TimeGenerated, Status, DurationSeconds, RowsRead, RowsInserted, RowsUpdated,
                       RowsDiscontinued, RowsSkipped, ErrorStage, ErrorMessage
             | order by TimeGenerated desc""", table=True), width=12, status_column="Status"),
-        ts("Vendor: freshness (hours) and connect time (ms)", adx("""
+        ts("Vendor: freshness (hours) and connect time (ms)", la("""
             VendorFeed_CL | where $__timeFilter(TimeGenerated)
             | summarize FreshnessHours = max(FreshnessHours), ConnectMs = max(ConnectMs)
                 by bin(TimeGenerated, $__timeInterval)
             | order by TimeGenerated asc"""),
            description="The data contract allows 36 hours. ConnectMs spikes when Neon's free tier wakes up."),
-        table("ReportingDB refreshes", adx("""
+        table("ReportingDB refreshes", la("""
             OpsRefreshRuns_CL | where $__timeFilter(TimeGenerated)
             | summarize arg_max(TimeGenerated, *) by RunId
             | project TimeGenerated, Mode, Status, DurationSeconds, DaysRebuilt, RowsWritten, ErrorMessage
             | order by TimeGenerated desc""", table=True), width=12, status_column="Status"),
-        bars("Maintenance time per day by command (minutes)", adx("""
+        bars("Maintenance time per day by command (minutes)", la("""
             DbaCommandLog_CL | where $__timeFilter(TimeGenerated)
             | summarize arg_max(TimeGenerated, *) by CommandLogId
             | summarize Minutes = round(sum(DurationSeconds) / 60, 1) by TimeGenerated = startofday(TimeGenerated), CommandType
@@ -498,8 +463,6 @@ LOCAL_VALUES = {
     "azmon": ("GRAFANA_DATASOURCE", "Azure Monitor shoplite"),
     "workspace": ("GRAFANA_WORKSPACE_ID", None),
     "subscription": ("GRAFANA_SUBSCRIPTION_ID", None),
-    "adx_cluster": ("GRAFANA_ADX_CLUSTER_URI", None),
-    "adx_database": ("GRAFANA_ADX_DATABASE", "shoplite"),
 }
 
 

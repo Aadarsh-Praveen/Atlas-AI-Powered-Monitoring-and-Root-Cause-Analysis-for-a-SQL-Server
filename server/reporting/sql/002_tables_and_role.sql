@@ -60,7 +60,7 @@ BEGIN
         refreshed_at   DATETIME2(3)  NOT NULL,
         CONSTRAINT PK_daily_sales_by_product PRIMARY KEY (sales_date, product_id)
     );
-    -- One product's history over time (a product trend, later a forecast).
+    -- One product's history over time (a product trend).
     CREATE INDEX IX_daily_sales_by_product_product_id
         ON rpt.daily_sales_by_product (product_id, sales_date)
         INCLUDE (units_sold, revenue);

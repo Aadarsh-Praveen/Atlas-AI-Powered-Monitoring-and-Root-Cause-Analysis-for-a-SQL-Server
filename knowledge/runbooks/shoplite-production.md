@@ -41,10 +41,10 @@ the vendor ETL, and the ReportingDB refreshes (sections 13–17).
 | SQL Server | VM, service `MSSQLSERVER` | SQL Server 2022 Developer. Accepts local connections only. Max server memory 5 GB. Databases: **`SalesDB`** (about 1,000,000 orders; **FULL** recovery since Phase 4, log backups every 15 minutes), **`ReportingDB`** (daily sales summaries rebuilt from SalesDB; SIMPLE), **`DBA`** (Ola Hallengren's maintenance procedures, `CommandLog`, restore test results; SIMPLE). Extended Events session `ShopLite_Diagnostics` (section 17). |
 | SQL Server Agent | VM, service `SQLSERVERAGENT` | Starts automatically with the VM. Runs every database job (section 13). Its account `NT SERVICE\SQLSERVERAGENT` runs the ETL and can read `C:\atlas\server\etl\.env`. |
 | Backup storage | Azure, `rg-shoplite-prod` | Storage account `stshoplite…` (Standard LRS), private container **`sqlbackups`**, lifecycle rule deleting backups after **14 days**. SQL Server writes to it with a SAS credential (section 14). Defined in `infra/modules/storage.bicep`. |
-| Monitoring collector (Phase 5) | VM, service `shoplite-collector` | Python, runs as `NT AUTHORITY\LocalService`, every minute: SQL Server internals and operations to Log Analytics and ADX, plus a heartbeat (section 21). Code in `C:\atlas\server\collector`; state and buffer in `F:\collector`. Not a SQL Agent job, and not dependent on SQL Server: it keeps reporting when SQL Server is down. |
+| Monitoring collector (Phase 5) | VM, service `shoplite-collector` | Python, runs as `NT AUTHORITY\LocalService`, every minute: SQL Server internals and operations to Log Analytics, plus a heartbeat (section 21). Code in `C:\atlas\server\collector`; state and buffer in `F:\collector`. Not a SQL Agent job, and not dependent on SQL Server: it keeps reporting when SQL Server is down. |
 | Azure Monitor Agent (Phase 5) | VM, extension `AzureMonitorWindowsAgent` | Performance counters and Windows event logs (including SQL Server's entries in the Application log) to Log Analytics, per the rule `dcr-shoplite-vm` (section 19). |
-| Monitoring in Azure (Phase 5) | Azure, `rg-shoplite-prod` | Workspace `law-shoplite-prod` (created 2026-11-22; 31-day retention, 0.5 GB/day daily cap), Application Insights `appi-shoplite-prod`, endpoint `dce-shoplite-prod`, rules `dcr-shoplite-sql` (**all 16** collector tables, immutable ID `dcr-a0d6e77b8b9e4cc0bcb8b2daa75a49f8`: `dcr-shoplite-ops` was never created, and one rule is acceptable) and `dcr-shoplite-vm` (the agent), action group `ag-shoplite-email`, 19 alert rules, the suppression rule (sections 19–20). Created by hand from `observability/azure-setup.md`. |
-| History and dashboards (Phase 5) | ADX free cluster; Grafana Cloud (free) | ADX database `shoplite`: the collector's tables for 12 months. Grafana: five dashboards with **one data source** (Azure Monitor), reading Log Analytics directly and ADX **through** it with `adx()` (section 22). Outside Azure's resource group. |
+| Monitoring in Azure (Phase 5) | Azure, `rg-shoplite-prod` | Workspace `law-shoplite-prod` (created 2026-11-22; 31-day retention, 0.5 GB/day daily cap), Application Insights `appi-shoplite-prod`, endpoint `dce-shoplite-prod`, rules `dcr-shoplite-sql` (**all 16** collector tables, immutable ID `dcr-a0d6e77b8b9e4cc0bcb8b2daa75a49f8`: `dcr-shoplite-ops` was never created, and one rule is acceptable) and `dcr-shoplite-vm` (the agent), action group `ag-shoplite-email`, and the alert processing rule (disabled). **Alert rules are not currently created** (since 2026-12-12): investigations are started manually (section 20; sections 19–20). Created by hand from `observability/azure-setup.md`. |
+| Dashboards (Phase 5) | Grafana Cloud (free) | Five dashboards with **one data source** (Azure Monitor), reading Log Analytics (31 days) and the VM's metrics (section 22). Outside Azure's resource group. Log Analytics is the only telemetry store (no ADX since 2026-12-12). |
 | Vendor database | Neon (free managed Postgres), **AWS US East 1** (host `ep-calm-pine-…us-east-1…`; not Atlas's store, which is US East **2**, section 23) | "The vendor": an outside supplier network's Postgres, schema `supply`. ShopLite reads it with the read-only `shoplite_reader` login (TLS required); it changes every day through `vendor-day.yml`. Not in Azure, and not ShopLite's to change (section 15). |
 
 ## 2. Ports
@@ -75,8 +75,7 @@ Secret **values** are in the owner's password manager, never in Git or in this d
 | `reporting_reader` role | Nobody yet | Read-only on ReportingDB's reports. Grafana's and Atlas's logins join it later. |
 | `shoplite_monitor` (Phase 5) | The collector | Read-only: `VIEW SERVER PERFORMANCE STATE`, `VIEW DATABASE STATE` in SalesDB, ReportingDB, DBA, msdb, `SELECT` on msdb job and backup history and on the four operational tables. No business data, no writes. Password in `C:\atlas\server\collector\.env` (`SQL_PASSWORD`), identical to the value given to `server/collector/sql/001_monitor_login.sql`. |
 | prod-sql-01's managed identity (Phase 5) | The collector, to Log Analytics | System-assigned; **Monitoring Metrics Publisher** on `dcr-shoplite-sql` only (the one collector rule). No secret anywhere. |
-| `app-shoplite-collector-adx` app registration (Phase 5) | The collector, to ADX | ADX **ingestor** on `shoplite` (and `shoplite_dev`). Secret in the collector's `.env` (`ADX_APP_SECRET`). **Secret expires: _(fill in)_.** ADX lists it as the raw `aadapp=…` string (normal on the free cluster). |
-| `app-shoplite-grafana` app registration (Phase 5) | Grafana Cloud | ADX **Viewer** on `shoplite` and `shoplite_dev`, **Log Analytics Reader** on `law-shoplite-prod`, **Monitoring Reader** on `prod-sql-01`. **Both** the first two are needed: Log Analytics runs `adx()` as the caller. Secret stored in Grafana's one data source. **Secret expires: _(fill in)_.** |
+| `app-shoplite-grafana` app registration (Phase 5) | Grafana Cloud | **Log Analytics Reader** on `law-shoplite-prod`, **Monitoring Reader** on `prod-sql-01`, nothing else. Secret stored in Grafana's one data source. **Secret expires: _(fill in)_.** |
 | `atlas_reader` (Phase 6) | Atlas's SQL Server tools | Read-only: `shoplite_monitor`'s grants plus `VIEW DEFINITION` on SalesDB and ReportingDB (structure, never rows). Password in the root `.env` locally (`ATLAS_READER_PASSWORD`); identical to the value given to `atlas/sql/001_atlas_reader_login.sql`. Sessions show as program `Atlas/…`. |
 | The Logic Apps' identities (Phase 5) | `logic-shoplite-vm-start`, `logic-shoplite-vm-deallocate` | System-assigned; **ShopLite VM Operator** on `prod-sql-01` only (section 4). No secret anywhere. |
 | Application Insights connection string (Phase 5) | The API | `APPLICATIONINSIGHTS_CONNECTION_STRING` in the API `.env`. Lets anyone holding it send data into `appi-shoplite-prod`: treated as a secret. |
@@ -101,7 +100,7 @@ deallocate. Setup, testing, run history, cost: `infra/vm-schedule-logic-apps.md`
 **Did today's start or stop happen?** Each Logic App → **Overview** → **Trigger history** (fired at
 13:00 / 23:00?) and **Runs history** (select the run → the HTTP action's output: status code, error).
 A failed start shows up as the API-health and heartbeat alerts; a failed deallocate as the
-severity-1 `always-vm-running-off-hours` alert.
+severity-1 `always-vm-running-off-hours` alert (not created at present; see section 20).
 
 Inside these hours SQL Agent runs the database jobs (backups, the ETL, maintenance; Phase 4) and
 GitHub runs the traffic and the restock. The full timetable of both, in UTC and Boston time, is
@@ -110,7 +109,7 @@ GitHub runs the traffic and the restock. The full timetable of both, in UTC and 
 Weekends it stays off. To start or stop it outside these hours, run `vm-schedule.yml` by hand
 (Actions → VM schedule → Run workflow). Its **time guard** only starts the VM on weekdays 12:30–21:00
 UTC; for maintenance outside that window tick **`force_start`** (the run summary warns you, and the
-off-hours alert will fire until you deallocate). Deallocate by hand always works. Or from the Mac:
+off-hours alert (not created at present; see section 20) would fire until you deallocate). Deallocate by hand always works. Or from the Mac:
 
 ```bash
 az vm start      -g rg-shoplite-prod -n prod-sql-01      # start (about 2-3 minutes until the site answers)
@@ -372,16 +371,13 @@ done on the VM in PowerShell: `Invoke-WebRequest https://ola.hallengren.com/scri
 `sqlcmd -S localhost -E -I -b -i C:\setup\MaintenanceSolution.sql` (`server/jobs/README.md`).
 Installed version: **2026-11-29 11:30:33** (installed 2026-12-11).
 
-**Rotate the collector's ADX secret (before it expires; Phase 5):** Entra ID → App registrations →
-`app-shoplite-collector-adx` → Certificates & secrets → New client secret (12 months) → put its Value in
-`C:\atlas\server\collector\.env` (`ADX_APP_SECRET`) → `Restart-Service shoplite-collector` → check the
-heartbeat's `AdxOk` → delete the old secret. Update the expiry in section 3.
-
-**Rotate Grafana's secret:** the same for `app-shoplite-grafana`, then paste the new Value into
-Grafana's one data source (`Azure Monitor shoplite`) → Save & test.
+**Rotate Grafana's secret (before it expires; Phase 5):** Entra ID → App registrations →
+`app-shoplite-grafana` → Certificates & secrets → New client secret (12 months) → paste its Value into
+Grafana's one data source (`Azure Monitor shoplite`) → Save & test → delete the old secret. Update the
+expiry in section 3. (The collector has no secret: it signs in with the VM's managed identity.)
 
 **Change a collected table, an alert, or a dashboard (Phase 5):** tables: `observability/schema.yml`
-first, then the collector, `make_table_files.py`, the ADX script, and the Log Analytics table (add the
+first, then the collector, `make_table_files.py`, and the Log Analytics table (add the
 column in the portal). Alerts: the rule's file in `observability/alerts/` and the rule in the portal, in
 the same sitting. Dashboards: `observability/tools/make_dashboards.py` (the only source; nothing
 generated is committed), run it, re-import `observability/grafana/local/`.
@@ -411,8 +407,6 @@ generated is committed), run it, re-import `observability/grafana/local/`.
   it. `COPY_ONLY` touches neither.
 - **Never run `server/etl/sql/900_cutover_placeholders.sql` again.** It was a one-time step and
   refuses after the first successful ETL run anyway.
-- **Never point a local collector at the production ADX database** (`shoplite`): local tests use
-  `shoplite_dev` (Phase 5).
 
 ## 12. Simulated traffic (Phase 3)
 
@@ -431,7 +425,7 @@ the VM. Details: `.github/workflows/README.md`.
 
 Set the repository variable **`TRAFFIC_ENABLED`** to `false` (Settings → Secrets and variables →
 Actions → Variables). Shoppers, load, and restock then show as **skipped**. The VM's hours keep
-running; if the VM should stay off, **disable the Logic App `logic-shoplite-vm-start`**. Expect the alert `traffic-shoppers-missing` while
+running; if the VM should stay off, **disable the Logic App `logic-shoplite-vm-start`**. The alert `traffic-shoppers-missing` (not created at present; see section 20) would fire while
 traffic is paused in business hours. **Pause traffic before
 maintenance, deployments, and incident experiments**, and set it back to `true` afterwards.
 
@@ -440,8 +434,8 @@ when the VM is off or the API is unhealthy.
 
 **GitHub's scheduler can be hours late or skip runs** (2026-11-23: one shoppers run and one load run
 all day, no restock). Traffic stays on GitHub schedules anyway: a gap costs synthetic traffic, nothing
-else. It's noticed the same day by the alert **`traffic-shoppers-missing`** (no `playwright/` requests
-for 2 hours in business hours; section 20). Check **Actions** for runs that should have started, and
+else. The planned alert **`traffic-shoppers-missing`** (not created at present; see section 20) would notice it the same day (no
+`playwright/` requests for 2 hours in business hours); until then, check the Overview dashboard. Check **Actions** for runs that should have started, and
 GitHub's status page.
 
 ### Reading a run
@@ -716,7 +710,7 @@ Daily sales summaries (by day, product, ship state, category) rebuilt from Sales
 `ReportingDB.rpt.usp_refresh_sales`: incremental weekdays at 14:30 (the last 3 days plus any gap, such
 as the weekend), full rebuild Fridays at 20:30. Same rules as the admin reports: paid, shipped, or
 delivered; item revenue without shipping; UTC dates. The storefront's admin reports still query
-SalesDB; ReportingDB is for Grafana and forecasting later.
+SalesDB; ReportingDB is for Grafana and later analysis.
 
 ```sql
 SELECT TOP 5 run_id, mode, from_date, status, DATEDIFF(SECOND, started_at, finished_at) AS seconds,
@@ -769,16 +763,13 @@ row. If not, `ALTER EVENT SESSION ShopLite_Diagnostics ON SERVER STATE = START;`
  SQL Server ──▶ collector (shoplite-collector) ──┬──▶ Log Analytics  law-shoplite-prod (31 days) ──▶ alert rules ──▶ email
  VM ──────────▶ Azure Monitor Agent ─────────────┤                                                    (section 20)
  API ─────────▶ Application Insights ────────────┘
-                                                 └──▶ ADX free cluster, database shoplite (12 months)
-                                                                ▲ adx() (as the caller)
-                              Grafana Cloud ──▶ Log Analytics ──┘   one data source: Azure Monitor (section 22)
+                              Grafana Cloud ──▶ Log Analytics, and the VM's metrics: one data source, Azure Monitor (section 22)
 ```
 
 | Store | Holds | For |
 |---|---|---|
-| **Log Analytics** `law-shoplite-prod` | The collector's 16 `_CL` tables, the agent's `Perf`, `Event`, `Heartbeat`, Application Insights' `AppRequests`, `AppDependencies`, `AppExceptions`. **31 days.** | Alerts, "right now" questions |
-| **ADX** database `shoplite` | The collector's 16 tables (same names and columns) and 5 hourly rollups. **12 months.** No SLA: never used for alerts. | History, trends, later forecasts |
-| **Grafana Cloud** | Nothing. One data source (Azure Monitor): it queries Log Analytics, and ADX through Log Analytics' `adx()` | Dashboards |
+| **Log Analytics** `law-shoplite-prod` | The collector's 16 `_CL` tables, the agent's `Perf`, `Event`, `Heartbeat`, Application Insights' `AppRequests`, `AppDependencies`, `AppExceptions`. **31 days**, the only telemetry store (nothing older is kept). | Atlas's `log_analytics_query`, dashboards, alerts (when created) |
+| **Grafana Cloud** | Nothing. One data source (Azure Monitor): it queries Log Analytics and the VM's metrics | Dashboards |
 
 **The collector's tables** are defined in `observability/schema.yml` (columns, types, frequency): waits,
 performance counters, sessions, blocking chains, Extended Events, database sizes and backup ages, file
@@ -796,7 +787,7 @@ are `ShopLite-Collector`; the API's are `ShopLite-API/<version>`; the ETL's `Sho
 |---|---|---|
 | Log Analytics ingestion | about 0.5 GB a month (5 GB free); daily cap 0.5 GB/day as a runaway guard | _(fill in from the Usage query)_ |
 | Alert rules | about $10.50 a month (2 rules at 5 minutes, 13 at 15, 3 hourly; metric rules and the ping test free) | _(fill in)_ |
-| ADX, Grafana Cloud | free tiers | |
+| Grafana Cloud | free tier | |
 
 ```kusto
 // Ingestion by table, last 30 days (workspace -> Logs)
@@ -804,18 +795,27 @@ Usage | where TimeGenerated > ago(30d) | summarize GB = round(sum(Quantity) / 10
 ```
 
 **If the daily cap is hit**, Log Analytics accepts no data until the daily reset, and every other alert
-goes blind; the always-on alert `shoplite-always-daily-cap` emails at once (section 20). Find the table
+goes blind; the always-on alert `shoplite-always-daily-cap` (not created at present; see section 20) would email at once. Find the table
 that grew with the Usage query before raising the cap.
 
 ## 20. Alerts (Phase 5)
+
+> **Current state (2026-12-12): alert rules are not currently created.** Only the action group
+> `ag-shoplite-email` and the alert processing rule `apr-shoplite-outside-business-hours` (disabled)
+> exist. Nothing fires and no alert emails are sent; investigations are started manually, from the
+> Atlas CLI or the dashboard ("Investigate now"). The rules below are the **planned design**, kept for
+> when alerting is resumed (`observability/alerts/README.md`).
 
 Azure Monitor sends every alert email; the rules are simple thresholds that work even if Atlas is
 down. Definitions (query, threshold, frequency, severity): `observability/alerts/`, one file per rule.
 
 **Who's told:** action group `ag-shoplite-email` (email, common alert schema). **When:** the alert
 processing rule `apr-shoplite-outside-business-hours` suppresses **severity 2–4** emails daily
-22:55–13:30 UTC and all weekend (the VM is off on purpose). **Severity 1** rules are never suppressed.
+22:55–13:30 UTC (the VM is off on purpose); as created it has no weekend recurrence, and it is
+currently **disabled**. **Severity 1** rules are never suppressed.
 Rules are stateful: one email when a problem starts, one ("Resolved") when it ends.
+
+**Planned, not created:**
 
 | Rule (`shoplite-…`) | Sev | Means | First checks |
 |---|---|---|---|
@@ -840,7 +840,7 @@ Rules are stateful: one email when a problem starts, one ("Resolved") when it en
 | `traffic-shoppers-missing` | 3 | No Playwright shopper requests for 2 hours in business hours | `TRAFFIC_ENABLED`? Actions → Shoppers: runs missing (GitHub's scheduler) or skipped (API unhealthy)? (section 12) |
 | `always-daily-cap` | **1** | Log Analytics hit its daily cap: every other alert is blind | The Usage query (section 19): which table grew, and why |
 
-**Testing the chain end to end:** `observability/alerts/README.md`, "Testing the alert path end to end" (stop the collector for 10 minutes in
+**Testing the chain end to end** (once rules exist): `observability/alerts/README.md`, "Testing the alert path end to end" (stop the collector for 10 minutes in
 business hours; expect "Fired" then "Resolved"). Recorded result: _(fill in: delay to Fired, to Resolved)_.
 
 ## 21. The collector (Phase 5)
@@ -854,7 +854,7 @@ minute: collect → store in the buffer (`F:\collector\buffer`) → commit water
 CollectorHeartbeat_CL
 | top 10 by TimeGenerated desc
 | project TimeGenerated, CycleSeconds, QueriesRun, QueriesFailed, FailedCollections, LastError,
-          SqlOk, LogAnalyticsOk, AdxOk, BufferedRecords
+          SqlOk, LogAnalyticsOk, BufferedRecords
 ```
 
 | You see | Meaning |
@@ -862,7 +862,7 @@ CollectorHeartbeat_CL
 | A row every minute, `QueriesFailed` 0, `BufferedRecords` 0, all `…Ok` true | Healthy |
 | `SqlOk` false | SQL Server unreachable, or `shoplite_monitor`'s password doesn't match (`LastError`) |
 | `FailedCollections` lists names (e.g. `top_queries`) | Those queries failed; the log has each full message |
-| `LogAnalyticsOk` / `AdxOk` false, `BufferedRecords` growing | A destination refuses or is unreachable; records wait on `F:` (Log Analytics' buffer keeps 47 hours, ADX's 7 days) |
+| `LogAnalyticsOk` false, `BufferedRecords` growing | Log Analytics refuses or is unreachable; records wait on `F:` for up to 47 hours |
 | No rows at all | Service stopped, or every send fails: `Get-Service shoplite-collector`, its log |
 
 **Restart:** `Restart-Service shoplite-collector`. **After a code update:** `git pull`, then the same.
@@ -873,19 +873,12 @@ CollectorHeartbeat_CL
 Grafana Cloud: **_(fill in the stack URL, https://<stack>.grafana.net)_**, folder **ShopLite**. Read-only
 identity; it stores nothing. Defined as code in `observability/tools/make_dashboards.py`, the only
 source: it writes import-ready JSON into the git-ignored `observability/grafana/local/` with the
-workspace, subscription, and cluster from the root `.env` (`GRAFANA_*`); none is committed
+workspace and subscription from the root `.env` (`GRAFANA_*`); none is committed
 (`observability/grafana/README.md`: import, variables, troubleshooting).
 
-**One data source, `Azure Monitor shoplite`.** History panels query ADX **through Log Analytics**:
-`adx("<cluster URI>/<database>").<table>`, with the cluster and database as dashboard variables.
-Grafana's own Azure Data Explorer data source is an **Enterprise plugin** (Pro/Advanced or Enterprise),
-so it would stop working when the trial ends. Requirements: `app-shoplite-grafana` has **Log Analytics
-Reader** on the workspace **and** ADX **Viewer** on the database (Log Analytics runs the ADX part as the
-caller). The time filter isn't passed to ADX, so every ADX query filters `TimeGenerated` itself.
-
-**If ADX panels error while Log Analytics panels work:** run one `adx(...)` query in Explore. If it fails
-there but works in the ADX web UI, cross-service queries are the problem: use ADX's own **dashboards**
-(ADX web UI → Dashboards, free) as the fallback; the README says how to reuse the panels' queries.
+**One data source, `Azure Monitor shoplite`.** Every panel queries Log Analytics directly (or the VM's
+metrics), so a dashboard reaches back **31 days** at most. Requirements: `app-shoplite-grafana` has **Log
+Analytics Reader** on the workspace and **Monitoring Reader** on `prod-sql-01`.
 
 | Dashboard | Open it to answer |
 |---|---|
@@ -895,22 +888,23 @@ there but works in the ADX web UI, cross-service queries are the problem: use AD
 | **ShopLite: API** | How does the API behave? (traffic by source, latency, errors, endpoints, dependencies, exceptions) |
 | **ShopLite: VM** | How is the machine? (CPU credits, CPU, memory, disk, the collector's own health, Windows and SQL Server events) |
 
-All times are UTC; nights and weekends are empty on purpose. ADX panels lag about 5 minutes (the
-Overview's "now" figures come from Log Analytics for that reason).
+All times are UTC; nights and weekends are empty on purpose. Collector data shows up within 1–3 minutes.
 
 ## 23. Atlas (Phases 6–7)
 
 Atlas investigates problems on this server and recommends fixes; **a person decides and applies them**.
-Since Phase 7 it runs **in Azure**, woken by alerts, as a **team** (commander, database, operations,
-data-feed and telemetry specialists, auditor, scribe). The command line on the owner's Mac stays for
-local runs (`atlas/README.md`).
+Since Phase 7 it can run **in Azure** as a **team** (commander, database, operations,
+data-feed and telemetry specialists, auditor, scribe). **Atlas is currently started manually**, from
+the command line on the owner's Mac (`atlas/README.md`) or the dashboard's "Investigate now", **not by
+alert webhooks**: alert rules are not created at present (section 20). The alert-driven path below is
+the design for when they are.
 
 | What | Where |
 |---|---|
 | The model | Claude Sonnet 5.5 on Foundry: resource `foundry-ai-atlas`, project `atlas`, resource group `rg-atlas`; deployment **`claude-sonnet-5-5`, Global Standard, 50,000 tokens/min and 50 requests/min** (sign-in check passed 2026-12-09; quota needed a pay-as-you-go subscription, zero on the free trial). Entra sign-in, no API key (`atlas/setup/foundry.md`) |
 | The store | Neon project `atlas-store` (**AWS US East 2**; not the vendor database, which is a separate Neon project in US East **1**, section 1): branch `dev` for local runs, `production` for hosted Atlas; database `neondb`; migrations in `atlas/common/store/migrations/` (001–004; `atlas/setup/neon-store.md`). It is also the **queue** |
 | Its SQL login | `atlas_reader` (section 3), from `snet-atlas` only (section 2) |
-| Its tools | `atlas/mcp/tools/` (28 tools, grouped: SQL Server live, history, schema, operations; ADX and Log Analytics KQL; the vendor; `knowledge/`; incident memory; the capacity forecast). Locally through the MCP server, hosted in process, the same checks and audit |
+| Its tools | `atlas/mcp/tools/` (26 tools, grouped: SQL Server live, history, schema, operations; Log Analytics KQL, production only, up to 31 days; the vendor; `knowledge/`; incident memory). Locally through the MCP server, hosted in process, the same checks and audit |
 | Its reports | Hosted: the read API, `GET /investigations/<id>/report`. Locally: `atlas/reports/<id>.md` (`atlas show <id>`) |
 | Monthly budget alert | on `rg-atlas`: **_(fill in the amount)_** |
 
@@ -926,21 +920,21 @@ Built from `atlas/setup/azure-hosting.md`; region North Central US, resource gro
 | `cae-atlas` | The Container Apps environment (workload profiles), in `vnet-shoplite-prod`'s subnet `snet-atlas`; brings a static public IP and a Standard Load Balancer (the costly part) |
 | Registry | Azure Container Registry, Basic: **_(fill in the name)_**. Images `atlas:<commit-sha>`, built by **Actions → Atlas image** (no deployment) |
 | Identities | `id-atlas` (runtime: AcrPull, Log Analytics Reader on `law-shoplite-prod`, Cognitive Services User on `foundry-ai-atlas`); `id-github-atlas` (the workflow: AcrPush only) |
-| App registrations | `app-atlas-reader` (ADX Viewer on `shoplite` only; **secret expires: _(fill in)_**); `app-atlas-webhook` (the secure webhook's audience, role `ActionGroupsSecureWebhook`) |
+| App registrations | `app-atlas-webhook` (the secure webhook's audience, role `ActionGroupsSecureWebhook`; only needed once alert rules exist, section 20) |
 | The webhook | Action group `ag-shoplite-email`: the email, plus the secure webhook `atlas-api`. Token claims confirmed: **_(fill in the date, or "fallback: query-string token" and why)_** |
 | Monthly cost (calculator, 2026-12-11) | About **$27/month if left running** (Standard Load Balancer ~$18, static IP ~$3–4, ACR Basic $5, Container Apps within the free grant). **Run on demand:** the environment exists only for planned production sessions and the demo; between them only ACR (~$5) remains |
 
-**Which alerts wake it:** Sev2, plus `shoplite-sql-blocking`, `shoplite-sql-deadlocks`,
+**Which alerts wake it** (not created at present; see section 20): Sev2, plus `shoplite-sql-blocking`, `shoplite-sql-deadlocks`,
 `shoplite-ops-etl-failed`, `shoplite-sql-job-failed` (`ATLAS_WAKE_SEVERITIES`, `ATLAS_WAKE_RULES`). The
 Sev1 cost alerts stay email-only. One open incident per alert rule: a repeat firing attaches to it; a
 retried delivery counts once; a Resolved alert updates the incident and never starts an investigation.
 
-**When it investigates:** at most 15 minutes after an alert, during the VM's business hours (the job's
+**When it investigates:** for a manual start, when the worker next runs; for an alert (once rules exist), at most 15 minutes after it, during the VM's business hours (the job's
 schedule). An incident whose run was stopped twice (for example by the 30-minute timeout) is marked
 **incomplete** instead of being retried again.
 
 **The kill switch:** `az containerapp job update -g rg-atlas -n job-atlas-worker --set-env-vars ATLAS_WORKER_ENABLED=false`
-(runs exit at once; alerts keep being queued). Back on: `=true`.
+(runs exit at once; queued work waits). Back on: `=true`.
 
 **Deploying a new version:** Actions → Atlas image (runs on every push to `main` touching `atlas/`,
 `knowledge/`, `tools/envconfig.py`), then the two `--image` commands in the guide's "Deploy a new
@@ -948,7 +942,7 @@ image". New store migrations go to `production` first.
 
 **On demand (decided 2026-12-11):** create the environment before a planned production session or the
 demo (guide section 13, "Recreate", about 20 minutes), and tear it down afterwards (section 13; remove the
-webhook action first). While it's down: alerts are email-only, nothing is queued, and the hosted dashboard
+webhook action first). While it's down: nothing is queued (alerts would be email-only; not created at present; see section 20), and the hosted dashboard
 shows "atlas-api is unreachable". Check it's gone: `az resource list --tag app=atlas -o table` shows no
 environment, app or job.
 
@@ -1016,8 +1010,6 @@ at the top of each tool result). Change either only with a new version.
 - `atlas_reader`: run `atlas/sql/001_atlas_reader_login.sql` again with the new value (it resets the
   password), then update `ATLAS_READER_PASSWORD` locally and the job's secret `reader-password`
   (`az containerapp job secret set`).
-- `app-atlas-reader`: a new client secret in Entra ID, then the job's secret `adx-secret`; update the
-  expiry above.
 - The read token: a new value in `ca-atlas-api`'s secret `read-token` (`az containerapp secret set`),
   then in whatever reads the API.
 
@@ -1027,7 +1019,6 @@ at the top of each tool result). Change either only with a new version.
 | `ATLAS_STORE_HOST is Neon's POOLED endpoint` | Copy the **direct** host (pooling off) |
 | `No price for model ...` | The deployment has another name: set `ATLAS_MODEL_ID` |
 | `SQL Server unreachable as atlas_reader` | The server or VM is off, the login is missing, or `ATLAS_READER_PASSWORD` differs from the login's. Hosted: also the three 1433 layers (section 2; the guide's 10.3 checks) |
-| `ADX's app registration is half configured` | Set all three `ATLAS_ADX_*` on the job, or none |
 | A tool `REFUSED: ...` in the report | Expected now and then: an argument out of range, a KQL query outside the allow-list, a tool that's off here. The agents adapt |
 | `INCOMPLETE (budget_...)` | The budget ran out first: read what it found; rerun locally with a narrower window or a higher `--max-cost` |
 | `UNREVIEWED` | The auditor's objections are in the report: read them before acting on the fix |

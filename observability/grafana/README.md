@@ -1,8 +1,8 @@
 # observability/grafana
 
 ShopLite's Grafana dashboards, **as code**. Grafana Cloud only *shows* data: it stores nothing, and
-queries ADX (history) and Log Analytics (recent data, Application Insights, the agent) live, all
-through **one data source**: the free Azure Monitor data source.
+queries Log Analytics (the collector's tables, Application Insights, the agent; **31 days**) and the
+VM's metrics live, all through **one data source**: the free Azure Monitor data source.
 
 **No dashboard JSON is committed.** The source of truth is `observability/tools/make_dashboards.py`;
 it writes the JSON on demand into git-ignored folders here (below), so there's only one set to import.
@@ -26,38 +26,23 @@ To change a dashboard:
 A change made only in Grafana's editor is lost at the next import. (Exploring in the editor is fine;
 copy the final query back into the generator.)
 
-## The data source, and how ADX is reached
+## The data source
 
-**One data source:** `Azure Monitor shoplite`, set up once in `observability/adx-grafana-setup.md`
-step 5, signing in as the read-only `app-shoplite-grafana` app registration.
-
-**Why not Grafana's Azure Data Explorer data source:** it's an **Enterprise plugin** (Grafana Cloud
-Pro/Advanced or Enterprise only), so it stops working when a Grafana Cloud trial ends. Instead, ADX
-history is read **through Log Analytics** with a cross-service query: the generator wraps every
-collector table in an ADX panel as
-
-```kusto
-adx("${adx_cluster}/${adx_database}").SqlWaitStats_CL | where $__timeFilter(TimeGenerated) ...
-```
+**One data source:** `Azure Monitor shoplite`, set up once in `observability/grafana-setup.md`
+step 2, signing in as the read-only `app-shoplite-grafana` app registration.
 
 | Panel source | Query | Role it relies on |
 |---|---|---|
-| History: the collector's tables over time | Logs, `adx(...)` around each table | **Log Analytics Reader** on `law-shoplite-prod` **and** ADX **Viewer** on the database: Log Analytics runs the ADX part as the caller (observed when a guest account without Viewer was refused) |
-| Now: recent collector data, `AppRequests`/`AppDependencies`/`AppExceptions`, `Perf`, `Event` | Logs | **Log Analytics Reader** on `law-shoplite-prod` |
-| VM metrics: CPU credits, CPU | Metrics | **Monitoring Reader** on `prod-sql-01` (step 4d) |
+| The collector's tables (SQL Server internals, operations), `AppRequests`/`AppDependencies`/`AppExceptions`, `Perf`, `Event` | Logs | **Log Analytics Reader** on `law-shoplite-prod` |
+| VM metrics: CPU credits, CPU | Metrics | **Monitoring Reader** on `prod-sql-01` (setup step 1c) |
 
-Things to know about `adx()` (Microsoft's page "Correlate data in Azure Data Explorer and Azure
-Resource Graph with data in a Log Analytics workspace", read 2026-11-23):
-- **The time filter isn't passed to ADX**: every ADX query filters `TimeGenerated` itself. The
-  generator's ADX queries all do; keep it that way when adding panels.
-- **Database names are case sensitive** (`shoplite`, not `ShopLite`).
-- Not supported with ADX clusters that have IP restrictions or Private Link, or across tenants.
-- Results come back through the Log Analytics Query API, whose limits are 500,000 records,
-  about 100 MB of raw data (64 MB compressed), and 10 minutes per query (Azure Monitor service
-  limits, "Query API"). Microsoft doesn't say whether cross-service queries have lower limits; every
-  panel here summarizes in ADX first, so results are small.
+**31 days is the limit:** the workspace keeps 31 days, so a time range reaching further back shows
+nothing before that. (Until 2026-12-12 the history panels read ADX, with 12 months, through Log
+Analytics' `adx()`; ADX was removed and they now query Log Analytics directly.) Results come back
+through the Log Analytics Query API, whose limits are 500,000 records, about 100 MB of raw data, and 10
+minutes per query (Azure Monitor service limits); every panel summarizes first, so results are small.
 
-No data source ID, workspace, subscription, or cluster is written into the files: each dashboard gets
+No data source ID, workspace, or subscription is written into the files: each dashboard gets
 them from variables, so the same JSON works in any Grafana stack.
 
 ## Import (Part C3, step 3)
@@ -69,12 +54,9 @@ the generator writes your values into the files themselves:
 |---|---|---|
 | `GRAFANA_WORKSPACE_ID` | Log Analytics workspace resource ID | yes |
 | `GRAFANA_SUBSCRIPTION_ID` | Subscription ID | yes |
-| `GRAFANA_ADX_CLUSTER_URI` | ADX cluster URI (the query URI, not the collector's `ingest-` URI) | yes |
-| `GRAFANA_ADX_DATABASE` | ADX database | no, default `shoplite` |
 | `GRAFANA_DATASOURCE` | Azure Monitor data source | no, default `Azure Monitor shoplite` |
 
-(`GRAFANA_` names, deliberately not the collector's `ADX_DATABASE`: pointing Grafana at
-`shoplite_dev` must not also redirect a local collector run.) Then, with the root `.venv` active:
+Then, with the root `.venv` active:
 
 ```bash
 python observability/tools/make_dashboards.py
@@ -100,8 +82,6 @@ those, then set the variables by hand:
    | Azure Monitor | `Azure Monitor shoplite` |
    | Log Analytics workspace resource ID | from `law-shoplite-prod` → JSON View → `id` (`azure-setup.md` step 1c) |
    | Subscription ID | the subscription holding `rg-shoplite-prod` |
-   | ADX cluster URI | the free cluster's URI, `https://<name>.<region>.kusto.windows.net` (ADX web UI → the cluster → copy URI) |
-   | ADX database | `shoplite` (already the default; `shoplite_dev` only to look at test data) |
 
    Then **Save dashboard** (top right) and tick **Save current variable values as dashboard
    default**, so they stick until the next import.
@@ -116,8 +96,7 @@ cancelled grey (bars per outcome and the Status/Outcome columns of the run table
 
 - **Time zone is UTC**, like every log and schedule. The VM runs 13:00–23:00 UTC on weekdays, so
   nights and weekends are empty on purpose.
-- **ADX panels lag about 5 minutes** (the collector's queued ingestion); the Overview's "right now"
-  stats come from Log Analytics for that reason.
+- **Data lags a minute or two**: Log Analytics usually shows the collector's rows within 1–3 minutes.
 - **API counts use `sum(ItemCount)`**: Application Insights keeps a sample (25%), each row standing
   for `ItemCount` requests.
 - **Event tables are de-duplicated** by their `unique_id` (at-least-once delivery).
@@ -126,23 +105,8 @@ cancelled grey (bars per outcome and the Status/Outcome columns of the run table
 | Problem | Likely cause |
 |---|---|
 | Every panel "No data" | Variables not set (still placeholders), or the time range covers only nights/weekends |
-| ADX panels empty, others fine | No data in ADX yet (`AdxOk` in the heartbeat), the ADX cluster URI or database variable is wrong (database names are case sensitive), or the app lacks ADX **Viewer** on the database |
-| ADX panels error, others fine | Try the same `adx(...)` query in **Explore** with the Azure Monitor data source: if it fails there too but works in the ADX web UI, cross-service queries are the problem: use the fallback below |
+| A collector panel empty, others fine | That table has no rows in the range (`LogAnalyticsOk` in `CollectorHeartbeat_CL`; event tables only fill when something happens), or the range starts more than 31 days ago |
 | Log Analytics panels: "unauthorized" | The reader app lacks Log Analytics Reader on the workspace, or the workspace resource ID variable is wrong |
-| CPU credits/CPU panels empty | No Monitoring Reader on the VM (setup step 4d), or the subscription ID variable is wrong. If still empty: edit the panel, re-select the VM and metric once in the query editor, save, and tell Claude Code (the generator's metric format may need adjusting to your Grafana version) |
+| CPU credits/CPU panels empty | No Monitoring Reader on the VM (setup step 1c), or the subscription ID variable is wrong. If still empty: edit the panel, re-select the VM and metric once in the query editor, save, and tell Claude Code (the generator's metric format may need adjusting to your Grafana version) |
 | API panels empty | API 1.2.0 not deployed yet, or `APPLICATIONINSIGHTS_CONNECTION_STRING` not set on the VM |
 
-## Fallback: ADX's own dashboards
-
-If cross-service queries ever stop working (or become unavailable for the free cluster), the history
-is still there: **ADX dashboards** in the ADX web UI (https://dataexplorer.azure.com → **Dashboards**)
-are free and query the same tables directly. The ADX panels' queries in `make_dashboards.py` are plain
-KQL without the `adx()` wrapper, so they can be pasted in as they are (replace `$__timeFilter(TimeGenerated)`
-with `TimeGenerated between (_startTime .. _endTime)`, the time range parameters ADX dashboards provide). Recent data and alerts stay in
-Log Analytics either way.
-
-## Forecasts
-
-Forecast panels are added in the forecasting phase, from ADX's hourly rollups (the materialized views
-in `observability/adx/001_shoplite_database.kql`). Microsoft's `adx()` page doesn't mention
-materialized views, so reading them through Log Analytics must be tested then.

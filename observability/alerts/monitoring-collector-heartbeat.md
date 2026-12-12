@@ -8,6 +8,11 @@
 | Frequency / lookback | every 5 minutes / 30 minutes |
 | Condition | Table rows, greater than 0 |
 
+**Create it only after the collector has sent data.** On 2026-12-11 creating this rule failed with
+"Failed to resolve table CollectorHeartbeat_CL": the table existed but was still empty, and the portal
+validates the query against it. The same applies to every log search rule on a custom table: run the
+collector first (`main.py --once`, then the service) and check the table has rows before creating its rule.
+
 **Meaning:** the collector sends a heartbeat every minute; none has arrived for 5 minutes. Either the
 collector (or the VM) stopped, or it can't send to Log Analytics. Until it's back, the SQL Server and
 operations alerts are blind.

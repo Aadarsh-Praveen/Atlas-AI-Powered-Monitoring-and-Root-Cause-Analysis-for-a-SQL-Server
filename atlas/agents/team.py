@@ -82,10 +82,10 @@ SPECIALISTS = (
                "data contract, and the vendor ETL's runs that read it.",
                ("vendor",), ("etl_runs",)),
     Specialist("telemetry_specialist", "Telemetry specialist",
-               "Telemetry: Log Analytics (the API's requests, dependencies and exceptions from Application "
-               "Insights, the VM agent's counters and events; production only) and ADX, the history of the "
-               "collector's tables.",
-               ("log_analytics", "adx")),
+               "Telemetry: Log Analytics, production only, up to 31 days: the collector's tables (SQL Server "
+               "internals and operations, every minute), the API's requests, dependencies and exceptions "
+               "from Application Insights, and the VM agent's counters and events.",
+               ("log_analytics",)),
 )
 
 

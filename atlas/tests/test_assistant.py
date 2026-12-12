@@ -98,7 +98,7 @@ def test_the_first_message_carries_the_incident_the_history_and_the_limits():
 
 def test_only_knowledge_and_memory_tools_are_offered():
     gateway = FakeGateway({"knowledge_search": "[]", "similar_past_incidents": "[]", "blocking_chains": "{}",
-                           "kql_query_adx": "{}"})
+                           "log_analytics_query": "{}"})
     model = ScriptedModel([submit()])
     ask(model, gateway=gateway)
     offered = {t["name"] for t in model.requests[0]["tools"]}

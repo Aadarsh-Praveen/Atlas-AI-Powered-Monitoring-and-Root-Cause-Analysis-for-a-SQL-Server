@@ -1,27 +1,26 @@
 # observability/schema.yml
 #
 # Every table the monitoring collector (server/collector/) sends, defined
-# ONCE. The same table names and columns exist in two places:
-#   - Log Analytics: custom tables (the _CL suffix is Log Analytics' naming
-#     rule for custom tables), last 31 days, used by the alert rules.
-#   - ADX (the free Azure Data Explorer cluster): months of history, used by
-#     Grafana and, later, forecasting. Same names, _CL included, so one KQL
-#     query runs against either store unchanged.
+# ONCE. They exist in Log Analytics as custom tables (the _CL suffix is Log
+# Analytics' naming rule for custom tables), 31 days, read by Atlas, Grafana,
+# and the alert rules when they're created. (ADX, a second store with months
+# of history, was removed on 2026-12-12; version 1.4.0 dropped its AdxOk.)
 #
 # Who reads this file:
 #   - the collector's tests (B2) check every record it builds against it;
-#   - observability/adx/001_shoplite_database.kql creates these tables in ADX;
+#   - observability/tools/make_table_files.py generates observability/tables/
+#     (the samples and transformations for the portal's custom-table wizard);
 #   - observability/azure-setup.md (B3) lists them for the portal: the custom
 #     tables and the data collection rules;
 #   - people and Atlas, to know what a column means.
-# Change a table here first, then the ADX script, the collector, and the
-# custom table in the portal, in the same commit.
+# Change a table here first, then regenerate observability/tables/, the
+# collector, and the custom table in the portal, in the same commit.
 #
 # AMA (Windows events, the SQL error log, performance counters) and
 # Application Insights (the API) write Azure's own standard tables
 # (Event, Perf, AppRequests, ...). They aren't listed here: Azure defines them.
 
-version: 1.3.0
+version: 1.4.0
 
 conventions:
   time: >
@@ -59,14 +58,14 @@ conventions:
     No session is filtered out or renamed: the collector reports every session as
     SQL Server shows it. Its own sessions carry the program name ShopLite-Collector.
 
-# Column types, and how each is written in the two stores.
+# Column types, and how each is written in Log Analytics.
 types:
-  string:   {log_analytics: string,   adx: string}
-  int:      {log_analytics: int,      adx: int}
-  long:     {log_analytics: long,     adx: long}
-  real:     {log_analytics: real,     adx: real}
-  bool:     {log_analytics: boolean,  adx: bool}
-  datetime: {log_analytics: datetime, adx: datetime}
+  string:   {log_analytics: string}
+  int:      {log_analytics: int}
+  long:     {log_analytics: long}
+  real:     {log_analytics: real}
+  bool:     {log_analytics: boolean}
+  datetime: {log_analytics: datetime}
 
 # Log Analytics receives the tables through data collection rules (DCRs), in two
 # groups by kind. The groups map to LA_DCR_SQL_IMMUTABLE_ID / LA_DCR_OPS_IMMUTABLE_ID;
@@ -115,7 +114,6 @@ tables:
       - {name: BufferedRecords,  type: long,     description: "Records waiting in the local buffer because a destination was unreachable"}
       - {name: SqlOk,            type: bool,     description: "Connected to SQL Server this cycle"}
       - {name: LogAnalyticsOk,   type: bool,     description: "Last send to Log Analytics succeeded"}
-      - {name: AdxOk,            type: bool,     description: "Last send to ADX succeeded"}
 
   # ===========================================================================
   # SQL Server internals: every minute

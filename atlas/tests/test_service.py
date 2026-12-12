@@ -349,24 +349,3 @@ def test_the_worker_command_line_has_drain():
     with pytest.raises(SystemExit):
         worker_module.main(["--help"])
 
-
-# ---------------------------------------------------------------------------
-# ADX's own credential (hosted: app-atlas-reader)
-# ---------------------------------------------------------------------------
-def test_adx_app_registration_is_all_or_nothing():
-    assert settings().adx_app() is None
-    s = settings(ATLAS_ADX_TENANT_ID="t", ATLAS_ADX_CLIENT_ID="c", ATLAS_ADX_CLIENT_SECRET="s")
-    assert s.adx_app() == ("t", "c", "s")
-    with pytest.raises(SettingsError, match="ATLAS_ADX_CLIENT_SECRET"):
-        settings(ATLAS_ADX_TENANT_ID="t", ATLAS_ADX_CLIENT_ID="c").adx_app()
-
-
-def test_adx_uses_the_app_registration_and_nothing_else_does():
-    from atlas.mcp.tools import kql
-    shared = object()
-    ctx = SimpleNamespace(settings=settings(ATLAS_ADX_TENANT_ID="t", ATLAS_ADX_CLIENT_ID="c",
-                                            ATLAS_ADX_CLIENT_SECRET="s"), cache={"azure_credential": shared})
-    adx = kql._adx_credential(ctx)
-    assert type(adx).__name__ == "ClientSecretCredential" and kql._credential(ctx) is shared
-    ctx = SimpleNamespace(settings=settings(), cache={"azure_credential": shared})
-    assert kql._adx_credential(ctx) is shared                   # locally: your az login, as before

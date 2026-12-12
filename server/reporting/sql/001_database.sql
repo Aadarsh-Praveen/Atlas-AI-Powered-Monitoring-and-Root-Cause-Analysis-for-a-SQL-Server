@@ -1,7 +1,7 @@
 /*
     server/reporting/sql/001_database.sql
     Creates ReportingDB: daily sales summaries rebuilt from SalesDB, for
-    reporting now and for Grafana and forecasting later.
+    reporting now and for Grafana and later analysis.
 
     Safe everywhere, including production: it creates the database only if
     it's MISSING and never drops anything (unlike shoplite/db/001, which is
