@@ -13,11 +13,15 @@ Budgets, all checked BEFORE each model call, with the next call's cost projected
   - the Ledger: ONE budget per incident, shared by every agent, minus a reserve kept
     for agents that run later (the auditor and the scribe);
   - the agent's own caps for this run (e.g. a specialist's 15 calls and $0.40).
-When one is nearly spent, the agent gets ONE final call that forces its finish tool.
-Two optional limits for interactive agents (the Assistant, Phase 8): a cap on model turns
-(max_turns: the last one is the forced finish) and a wall-clock deadline (run_agent's
-`deadline`: no turn starts without `turn_allowance` seconds left; with less than two
-allowances left, the next turn is the forced finish).
+When one is nearly spent, the agent is TOLD to call its finish tool now, and the final turn
+runs no more data tools. tool_choice is never forced: Claude on Foundry refuses a tool_choice of
+type "tool" or "any" (400 invalid_request_error, production 2026-12-12), so every request is
+"auto". If the final turn doesn't produce a valid finish, ONE short follow-up asks for it again,
+only while the tokens, cost and time budgets still fit it (FINAL_RETRIES); then the run stops,
+incomplete. Two optional limits for interactive agents (the Assistant, Phase 8): a cap on model
+turns (max_turns: the last one is the final turn; its one retry may be one turn past it) and a
+wall-clock deadline (run_agent's `deadline`: no turn starts without `turn_allowance` seconds
+left; with less than two allowances left, the next turn is the final one).
 
 Call numbers are global across the incident (the CallBook), so a specialist's call
 shows up as "#7" to everyone, and the commander's diagnosis can cite it.
@@ -40,6 +44,20 @@ MAX_OUTPUT_TOKENS = 4096            # per model call: room for reasoning plus a 
 MAX_RESULT_CHARS_TO_MODEL = 30_000  # a tool result is cut before it goes back (tokens are money)
 CHARS_PER_TOKEN = 3                 # a cautious estimate for projecting the next call's input
 MAX_SUBMIT_ATTEMPTS = 3             # rejected finishes before giving up
+EMPTY_TEXT = "(no text)"            # stands in for a reply with no content at all
+EMPTY_RESULT = "(empty result)"     # stands in for a tool result with no text
+FINAL_RETRIES = 1                   # follow-ups when the final turn doesn't call the finish tool
+
+
+def assistant_content(reply) -> list[dict]:
+    """The assistant turn to send back. The Messages API refuses a text block that is empty or only
+    whitespace (400 invalid_request_error), and Claude can write one, e.g. "\\n\\n" before parallel
+    tool calls: echoing it as-is broke the NEXT request (production, 2026-12-12). So whitespace-only
+    text blocks are dropped (tool_use blocks are kept, in order), and a reply left with nothing gets
+    a short placeholder."""
+    blocks = [b for b in (reply.raw_content or [{"type": "text", "text": reply.text}])
+              if not (b.get("type") == "text" and not (b.get("text") or "").strip())]
+    return blocks or [{"type": "text", "text": EMPTY_TEXT}]
 
 
 # ---------------------------------------------------------------------------
@@ -239,11 +257,28 @@ def run_agent(agent: Agent, first_message: str, model, gateway, ledger: Ledger, 
 
     messages: list[dict] = [{"role": "user", "content": first_message}]
     added_chars = len(agent.prompt) + len(json.dumps(tools)) + len(first_message)
-    attempts, nudged, final = 0, False, None
+    attempts, nudged, final, final_retries = 0, False, None, 0
     last_text, last_problems = "", []
 
     def done(status, reason, output, complete) -> AgentResult:
         return AgentResult(status, reason, output, complete, last_text, last_problems, run)
+
+    def retry_final(results: list | None) -> bool:
+        """After a final turn without a valid finish: ask once more, if a retry is left and the
+        budgets still fit one more turn. The request goes in the same user turn as the tool results
+        (or as its own turn after a text-only reply)."""
+        nonlocal final_retries, added_chars
+        if final_retries >= FINAL_RETRIES or not final_fits(ledger, run, added_chars):
+            return False
+        final_retries += 1
+        ask_again = (f"You haven't called {finish_name}. Call it now, once, with what you have "
+                     f"(say what's unconfirmed); no other tools.")
+        if results:
+            messages[-1]["content"].append({"type": "text", "text": ask_again})
+        else:
+            messages.append({"role": "user", "content": ask_again})
+        added_chars += len(ask_again)
+        return True
 
     while True:
         # ---- time, then budgets, before spending anything ----
@@ -263,12 +298,10 @@ def run_agent(agent: Agent, first_message: str, model, gateway, ledger: Ledger, 
                 messages.append({"role": "user", "content":
                                  f"Budget nearly spent ({final.replace('budget_', '').replace('_', ' ')}). "
                                  f"Call {finish_name} NOW with what you have; say what's unconfirmed."})
-        tool_choice = {"type": "tool", "name": finish_name} if final else None
-
         # ---- one model turn ----
         started, t0 = datetime.now(timezone.utc), time.monotonic()
         reply = model.create(system=agent.prompt, messages=messages, tools=tools,
-                             max_tokens=agent.max_output_tokens, tool_choice=tool_choice)
+                             max_tokens=agent.max_output_tokens)          # tool_choice: auto, always
         run.turns += 1
         call_cost = cost_usd(ledger.model_id, reply.usage, ledger.multiplier)
         for counter in (ledger, run):
@@ -281,17 +314,21 @@ def run_agent(agent: Agent, first_message: str, model, gateway, ledger: Ledger, 
         recorder.step(store_module.Step(
             kind="model_turn", started_at=started, duration_ms=round((time.monotonic() - t0) * 1000),
             input={"turn": sum(1 for s in recorder.steps if s.kind == "model_turn" and s.agent == agent.name) + 1,
-                   "forced_finish": bool(final), "stop_reason": reply.stop_reason, "model": reply.model},
+                   "final_turn": bool(final), "stop_reason": reply.stop_reason, "model": reply.model},
             output_text=reply.text + ("\n" + json.dumps([{"id": c.id, "name": c.name, "input": c.input}
                                                          for c in reply.tool_calls]) if reply.tool_calls else ""),
             input_tokens=reply.usage.input_tokens, output_tokens=reply.usage.output_tokens, cost_usd=call_cost,
             agent=agent.name))
-        messages.append({"role": "assistant", "content": reply.raw_content or [{"type": "text", "text": reply.text}]})
+        messages.append({"role": "assistant", "content": assistant_content(reply)})
 
-        # ---- no tool call: nudge once, then give up ----
+        # ---- no tool call: nudge once, then give up (the final turn: retry_final, below) ----
         if not reply.tool_calls:
-            if final or nudged:
-                return done("incomplete", final or "model_gave_up", None, False)
+            if final:
+                if not retry_final(None):
+                    return done("incomplete", final, None, False)
+                continue
+            if nudged:
+                return done("incomplete", "model_gave_up", None, False)
             nudged = True
             messages.append({"role": "user", "content": f"Continue with tools, or finish by calling {finish_name}."})
             added_chars += 100
@@ -318,6 +355,14 @@ def run_agent(agent: Agent, first_message: str, model, gateway, ledger: Ledger, 
                     return done("incomplete", "invalid_output", None, False)
                 shown, is_error = ("REJECTED, fix and submit again:\n- " + "\n- ".join(problems)
                                    + f"\nValid evidence references: {book.valid_refs()}"), True
+            elif final:
+                # The final turn runs no more tools (the budget is spent): only the finish is answered.
+                shown, is_error = (f"REFUSED: the budget is spent, so {call.name!r} wasn't run. "
+                                   f"Call {finish_name} now with what you have."), True
+                recorder.step(store_module.Step(
+                    kind="tool_call", started_at=when, duration_ms=0,
+                    input=call.input if isinstance(call.input, dict) else {}, output_text=shown,
+                    tool_name=call.name, tool_use_id=call.id, error=shown[:500], agent=agent.name))
             elif call.name in agent.handlers:
                 _, handler = agent.handlers[call.name]
                 text, is_error = handler(call.input if isinstance(call.input, dict) else {})
@@ -344,11 +389,13 @@ def run_agent(agent: Agent, first_message: str, model, gateway, ledger: Ledger, 
                 recorder.step(store_module.Step(
                     kind="tool_call", started_at=when, duration_ms=0, input=call.input if isinstance(call.input, dict) else {},
                     output_text=shown, tool_name=call.name, tool_use_id=call.id, error=shown[:500], agent=agent.name))
+            if not shown.strip():                       # an empty tool_result can be refused too
+                shown = EMPTY_RESULT
             if len(shown) > MAX_RESULT_CHARS_TO_MODEL:
                 shown = shown[:MAX_RESULT_CHARS_TO_MODEL] + \
                     f"\n... [cut: {len(shown) - MAX_RESULT_CHARS_TO_MODEL} more characters]"
             results.append({"type": "tool_result", "tool_use_id": call.id, "content": shown, "is_error": is_error})
             added_chars += len(shown)
         messages.append({"role": "user", "content": results})
-        if final:                                       # the forced final call didn't produce a valid output
+        if final and not retry_final(results):          # the final turn didn't produce a valid finish
             return done("incomplete", final, None, False)

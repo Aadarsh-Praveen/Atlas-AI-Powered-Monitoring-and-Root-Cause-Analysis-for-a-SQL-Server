@@ -24,6 +24,10 @@ from typing import Protocol
 from atlas.common.store.cost import Usage
 
 ENTRA_SCOPE = "https://ai.azure.com/.default"
+# Claude on Foundry refuses these: 400 invalid_request_error, 'tool_choice: type "tool" and "any" are
+# not supported for this model' (production, 2026-12-12). Atlas only ever sends tool_choice "auto"
+# (by leaving it out); the engine asks for the finish tool in words instead.
+FORCED_TOOL_CHOICE = {"tool", "any"}
 MAX_RETRIES = 4
 REQUEST_TIMEOUT_SECONDS = 180
 
@@ -51,6 +55,23 @@ class ModelClient(Protocol):
 
     def create(self, *, system: str, messages: list[dict], tools: list[dict], max_tokens: int,
                tool_choice: dict | None = None) -> ModelReply: ...
+
+
+def error_detail(error: BaseException) -> str:
+    """The model service's own error, short and safe to log and store: HTTP status, error type,
+    message, request id. Never the request (prompts, tool results) and never a credential: the
+    Anthropic SDK's APIStatusError keeps the RESPONSE body in .body, which is all that's read here.
+    Anything else (timeouts, our own exceptions) is its class name and message, cut to 500 characters."""
+    status = getattr(error, "status_code", None)
+    body = getattr(error, "body", None)
+    inner = body.get("error") if isinstance(body, dict) and isinstance(body.get("error"), dict) else {}
+    if status is None and not inner:
+        return f"{type(error).__name__}: {str(error)[:500]}"
+    kind = inner.get("type") or type(error).__name__
+    message = str(inner.get("message") or getattr(error, "message", "") or error)[:800]
+    request_id = getattr(error, "request_id", None)
+    return (f"model service refused the request: {status or ''} {kind}: {message}".replace("  ", " ")
+            + (f" (request id {request_id})" if request_id else ""))
 
 
 def reply_from_message(message) -> ModelReply:
@@ -93,6 +114,8 @@ class AnthropicFoundryClient:
         request = {"model": self.deployment, "system": system, "messages": messages, "tools": tools,
                    "max_tokens": max_tokens}
         if tool_choice:
+            if tool_choice.get("type") in FORCED_TOOL_CHOICE:      # a bug in Atlas, not a model outage
+                raise ValueError(f"tool_choice {tool_choice.get('type')!r} isn't supported on Foundry: use auto")
             request["tool_choice"] = tool_choice
         return reply_from_message(self._client.messages.create(**request))
 

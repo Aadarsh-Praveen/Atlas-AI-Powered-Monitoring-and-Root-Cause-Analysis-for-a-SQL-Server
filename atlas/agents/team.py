@@ -32,6 +32,7 @@ from pathlib import Path
 import jsonschema
 
 from atlas.agents.engine import Agent, CallBook, Ledger, Recorder, run_agent
+from atlas.agents.model import error_detail
 from atlas.agents.investigator import (PROMPTS_DIR, STOP_REASON, Incident, InvestigationResult, diagnosis_problems,
                                        fallback_diagnosis, first_message, load_prompt, load_schema, record_finish,
                                        record_start, resolved, submit_tool)
@@ -325,7 +326,8 @@ def investigate_team(incident: Incident, settings, model, gateway, conn=None,
     def finish(status, stop_reason, diagnosis, complete, error=None) -> InvestigationResult:
         record_finish(recorder, status, stop_reason, diagnosis, complete, error)
         return InvestigationResult(status, stop_reason, diagnosis, complete, ledger.tool_calls, ledger.tokens,
-                                   ledger.cost, recorder.investigation_id, recorder.steps, "team", prompt_version)
+                                   ledger.cost, recorder.investigation_id, recorder.steps, "team", prompt_version,
+                                   error)
 
     try:
         result = run_agent(commander, first_message(incident, ledger.max_tool_calls, ledger.max_tokens,
@@ -368,10 +370,11 @@ def investigate_team(incident: Incident, settings, model, gateway, conn=None,
                 store_module.save_memory(recorder.conn, environment=incident.environment,
                                          investigation_id=recorder.investigation_id, **record)
         return finish(status, reason, diagnosis, complete)
-    except Exception as error:
-        message = f"{type(error).__name__}: {error}"
+    except Exception as error:                          # model or store outage: record it, never hide it
+        message = error_detail(error)                   # the service's own words; never the request
         try:
-            return finish("failed", "error", fallback_diagnosis("error", "", [i for i, _, _ in book.calls]),
+            return finish("failed", "error",
+                          fallback_diagnosis("error", "", [i for i, _, _ in book.calls], error=message),
                           False, error=message)
         except Exception:
             raise error

@@ -76,7 +76,7 @@ def test_an_answer_reads_the_record_and_cites_a_step():
     result = ask(model)
     assert result.status == "answered" and result.message is None
     assert result.answer["citations"] == [{"kind": "step", "ref": "3/2"}]
-    assert result.prompt_version == "assistant-1.0" and result.tool_calls == 2
+    assert result.prompt_version == "assistant-1.1" and result.tool_calls == 2
     assert result.cost_usd > 0 and result.input_tokens > 0
     assert [s["tool"] for s in result.steps if s["kind"] == "tool_call"] == \
         ["read_investigation", "read_step", assistant.SUBMIT]
@@ -157,13 +157,13 @@ def test_no_answer_after_three_bad_ones_is_invalid():
 # ---------------------------------------------------------------------------
 # Limits: rounds, budget, time; failures
 # ---------------------------------------------------------------------------
-def test_after_the_last_round_the_answer_is_forced():
+def test_after_the_last_round_the_answer_is_asked_for_never_forced():
     looking = [reply("", [(f"t{i}", "read_investigation", {"investigation_id": 3})]) for i in range(2)]
     model = ScriptedModel(looking + [submit()])
     result = ask(model, ATLAS_CHAT_MAX_ROUNDS="2")
     assert result.status == "answered"
-    assert [r["tool_choice"] for r in model.requests] == [None, None,
-                                                          {"type": "tool", "name": assistant.SUBMIT}]
+    assert [r["tool_choice"] for r in model.requests] == [None, None, None]       # Foundry refuses a forced one
+    assert assistant.SUBMIT in model.requests[-1]["messages"][-1]["content"]
 
 
 def test_a_budget_too_small_for_one_answer_says_so_without_calling_the_model():
@@ -192,7 +192,7 @@ def test_a_model_failure_is_an_answer_not_an_exception():
 def test_the_prompt_is_versioned_and_free_of_incident_names_and_heuristics():
     from atlas.agents.investigator import load_prompt
     text, version = load_prompt(assistant.PROMPT_FILE)
-    assert version == "assistant-1.0" and "<!--" not in text
+    assert version == "assistant-1.1" and "<!--" not in text
     lowered = text.lower()
     assert not [n for n in INCIDENT_NAMES if n.lower() in lowered]
     assert not [p for p in HEURISTIC_PHRASES if p in lowered]

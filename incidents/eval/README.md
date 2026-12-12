@@ -45,7 +45,8 @@ Every command below runs from the repo root as `incidents/eval/.venv/bin/python 
       service locally"). The evaluation reads the same `ATLAS_WEBHOOK_TOKEN` from the root `.env`, and
       starts the worker itself. Without atlas-api, alert runs are recorded as failed and the rest go on.
 - [ ] Atlas's own local settings point at the **dev** store, and the code is current (prompts
-      commander-1.1 and investigator-1.3: "no fault" reporting, which the controls need).
+      commander-1.2 and investigator-1.5 or later: "no fault" reporting, which the controls need, and
+      no forced tool_choice, which Foundry refuses).
 - [ ] Time: a run takes the incident's warm-up, then Atlas (5–15 minutes), then the revert. The
       `assisted` incident (`api-fault`) stops and asks you to restart the local API: stay at the terminal.
 

@@ -163,7 +163,7 @@ def test_a_specialist_hitting_its_cap_returns_partial_findings():
         reply("", [("toolu_c2", inv.SUBMIT, diagnosis("#1"))]),
     ] + REVIEWED)
     result = run(model, ATLAS_SPECIALIST_MAX_TOOL_CALLS="2")
-    assert model.requests[3]["tool_choice"] == {"type": "tool", "name": team.SUBMIT_FINDINGS}
+    assert model.requests[3]["tool_choice"] is None and "Budget nearly spent" in model.requests[3]["messages"][-1]["content"]
     handed = json.loads(model.requests[4]["messages"][-1]["content"][0]["content"])
     assert handed["status"] == "partial (budget_tool_calls)" and handed["tool_calls"] == 2
     assert result.status == "completed"
@@ -180,8 +180,9 @@ def test_the_incident_budget_is_shared_across_specialists():
     ] + REVIEWED)
     result = run(model, ATLAS_TEAM_MAX_TOOL_CALLS="2")
     assert result.tool_calls == 2
-    assert model.requests[2]["tool_choice"] == {"type": "tool", "name": team.SUBMIT_FINDINGS}
-    assert model.requests[3]["tool_choice"] == {"type": "tool", "name": inv.SUBMIT}
+    assert [r["tool_choice"] for r in model.requests[:4]] == [None] * 4      # asked for in words, never forced
+    assert team.SUBMIT_FINDINGS in model.requests[2]["messages"][-1]["content"]
+    assert inv.SUBMIT in model.requests[3]["messages"][-1]["content"]
     # Submitted under a spent budget: incomplete, even though the auditor approved it.
     assert (result.status, result.complete, result.diagnosis["review"]["approved"]) == ("incomplete", False, True)
 
@@ -236,9 +237,9 @@ def test_the_specialist_is_told_its_budget_share():
 # ---------------------------------------------------------------------------
 def test_team_prompts_are_versioned_and_filled_in():
     text, version = inv.load_prompt(inv.PROMPTS_DIR / "commander.md")
-    assert version == "commander-1.1" and "{team}" in text and "<!--" not in text
+    assert version == "commander-1.2" and "{team}" in text and "<!--" not in text
     text, version = inv.load_prompt(inv.PROMPTS_DIR / "specialist.md")
-    assert version == "specialist-1.1" and "{scope}" in text
+    assert version == "specialist-1.2" and "{scope}" in text
     model = ScriptedModel([reply("hmm"), reply("still hmm")])
     run(model)
     system = model.requests[0]["system"]

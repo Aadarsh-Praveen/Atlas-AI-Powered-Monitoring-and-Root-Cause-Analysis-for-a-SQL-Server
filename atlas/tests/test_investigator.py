@@ -88,7 +88,7 @@ def test_a_schema_violation_is_explained_and_too_many_rejections_end_it():
     assert "confidence" in model.requests[2]["messages"][-1]["content"][0]["content"]
 
 
-def test_the_tool_call_budget_forces_a_final_submit_marked_incomplete():
+def test_the_tool_call_budget_asks_for_a_final_submit_marked_incomplete():
     calls = [reply("", [(f"toolu_{i}", "blocking_chains", {})]) for i in range(1, 3)]
     final = reply("", [("toolu_f", inv.SUBMIT, good_diagnosis("toolu_2"))])
     model = ScriptedModel(calls + [final])
@@ -96,7 +96,7 @@ def test_the_tool_call_budget_forces_a_final_submit_marked_incomplete():
                              FakeGateway({"blocking_chains": BLOCKING}))
     assert (result.status, result.stop_reason, result.complete) == ("incomplete", "budget_tool_calls", False)
     assert result.tool_calls == 2
-    assert model.requests[-1]["tool_choice"] == {"type": "tool", "name": inv.SUBMIT}
+    assert model.requests[-1]["tool_choice"] is None                       # never forced (Foundry refuses it)
     assert "Budget nearly spent" in model.requests[-1]["messages"][-1]["content"]
 
 
@@ -203,7 +203,7 @@ def test_an_alert_becomes_an_incident_with_a_window_around_it():
 def test_the_prompt_has_a_version_and_the_schema_is_valid():
     import jsonschema
     text, version = inv.load_prompt()
-    assert version == "investigator-1.4" and inv.SUBMIT in text
+    assert version == "investigator-1.5" and inv.SUBMIT in text
     assert "<!--" not in text and "prompt_version" not in text          # maintainer notes aren't sent
     jsonschema.Draft202012Validator.check_schema(inv.load_schema())
     assert inv.diagnosis_problems(good_diagnosis(), inv.load_schema(), [("toolu_1", "blocking_chains")]) == []
@@ -256,9 +256,10 @@ def test_the_foundry_client_sends_the_deployment_name_and_parses_tool_calls():
     sdk = SimpleNamespace(messages=SimpleNamespace(create=lambda **kw: sent.update(kw) or message))
     client = AnthropicFoundryClient(settings(ATLAS_FOUNDRY_RESOURCE="foundry-ai-atlas",
                                              ATLAS_MODEL_DEPLOYMENT="atlas-sonnet"), sdk_client=sdk)
-    out = client.create(system="s", messages=[], tools=[], max_tokens=10,
-                        tool_choice={"type": "tool", "name": inv.SUBMIT})
-    assert sent["model"] == "atlas-sonnet" and sent["tool_choice"]["name"] == inv.SUBMIT
+    out = client.create(system="s", messages=[], tools=[], max_tokens=10)
+    assert sent["model"] == "atlas-sonnet" and "tool_choice" not in sent           # auto: the parameter left out
+    with pytest.raises(ValueError, match="isn't supported on Foundry"):           # a forced one never leaves Atlas
+        client.create(system="s", messages=[], tools=[], max_tokens=10, tool_choice={"type": "tool", "name": inv.SUBMIT})
     assert out.tool_calls[0].id == "toolu_1" and out.usage.total_tokens == 120
     assert ENTRA_SCOPE == "https://ai.azure.com/.default"
 

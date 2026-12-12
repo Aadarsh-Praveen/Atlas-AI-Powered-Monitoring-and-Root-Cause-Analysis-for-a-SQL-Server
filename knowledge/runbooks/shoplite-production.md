@@ -957,7 +957,7 @@ nothing: decisions are records; "Investigate now" queues work for Atlas.
 | Locally | `npm run dev` in `atlas/dashboard`: http://localhost:3002 (`PORT=` for another), with atlas-api on 8001 |
 | Sign-in | Entra app `app-atlas-dashboard` (single tenant); **client secret expires: _(fill in)_**. Allowed: the object IDs in `ATLAS_ALLOWED_OBJECT_IDS` (not emails), checked on every request |
 | Its access to atlas-api | `ATLAS_READ_TOKEN` (reads) and `ATLAS_WRITE_TOKEN` (decisions, "Investigate now", chat; the API records the signed-in person as "who"), held only by the dashboard's server |
-| The Assistant | Runs in atlas-api: stored investigations, `knowledge/`, memory; **no live data**. Per answer $0.10 and 90 s, per conversation $0.50 (`ATLAS_CHAT_*`); prompt `assistant-1.0`; every turn stored |
+| The Assistant | Runs in atlas-api: stored investigations, `knowledge/`, memory; **no live data**. Per answer $0.10 and 90 s, per conversation $0.50 (`ATLAS_CHAT_*`); prompt `assistant-1.1`; every turn stored |
 | "Investigate now" | At most 5 per UTC day (`ATLAS_MANUAL_PER_DAY`); picked up by the next weekday job run |
 
 **Decisions** (approve fix, reject fix, mark as applied, resolved without action) are stored with who
@@ -1001,8 +1001,9 @@ the rest of the repository, not any storage account); exceed its budgets. Log An
 local runs (`ATLAS_LA_WORKSPACE_ID` empty): its data is production's. **Memory** of past incidents is
 kept per environment (`ATLAS_MEMORY=off` turns it off for a run).
 
-**Versions** stored with every investigation: the prompts (`atlas/agents/prompts/`: `investigator-1.3`;
-the team's `commander-1.1`, `specialist-1.0`, `auditor-1.0`, `scribe-1.0`) and the diagnosis schema
+**Versions** stored with every investigation: the prompts (`atlas/agents/prompts/`: `investigator-1.5`;
+the team's `commander-1.2`, `specialist-1.2`, `auditor-1.1`, `scribe-1.1`; since 2026-12-12 every
+agent is asked in words to call its submit tool, never forced) and the diagnosis schema
 (`atlas/agents/diagnosis.schema.json`, 1.1: evidence cites the tool call by its number, e.g. `#3`, shown
 at the top of each tool result). Change either only with a new version.
 

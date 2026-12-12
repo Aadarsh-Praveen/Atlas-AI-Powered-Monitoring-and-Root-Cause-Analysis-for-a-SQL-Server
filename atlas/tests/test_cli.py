@@ -67,8 +67,8 @@ def test_budget_overrides_apply_to_one_run(tmp_path):
     model = ScriptedModel([reply("", [("toolu_1", "blocking_chains", {})]),
                            reply("", [("toolu_f", SUBMIT, diagnosis())])])
     code = run(["--symptom", "slow", "--no-store", "--max-tool-calls", "1", "--max-cost", "0.25"], model, tmp_path)
-    assert code == 1                                         # stopped by the 1-call budget, final submit forced
-    assert model.requests[-1]["tool_choice"] == {"type": "tool", "name": SUBMIT}
+    assert code == 1                                         # stopped by the 1-call budget, final submit asked for
+    assert model.requests[-1]["tool_choice"] is None and SUBMIT in model.requests[-1]["messages"][-1]["content"]
     assert "$0.25" in model.requests[0]["messages"][0]["content"]
 
 

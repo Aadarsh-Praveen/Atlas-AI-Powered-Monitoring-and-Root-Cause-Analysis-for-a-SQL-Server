@@ -128,6 +128,10 @@ class Worker:
                 result = self.investigate(incident_of(row), conn, incident_id)
                 log.info("incident %s: %s (%s), $%s", incident_id, result.status, result.stop_reason,
                          result.cost_usd)
+                if result.status == "failed":
+                    # The cause, as the model service (or the store) gave it: never the request itself.
+                    log.error("incident %s: investigation %s failed after %s tool call(s): %s", incident_id,
+                              result.investigation_id, result.tool_calls, getattr(result, "error", None) or "(no detail)")
             except Exception:
                 # The team records its own failures; this is for anything before it could (bad settings, ...).
                 log.exception("incident %s: the investigation raised", incident_id)

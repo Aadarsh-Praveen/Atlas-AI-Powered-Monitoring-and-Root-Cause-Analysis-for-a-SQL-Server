@@ -26,6 +26,7 @@ import jsonschema
 
 from atlas.agents.engine import (MAX_SUBMIT_ATTEMPTS, Agent, CallBook, Ledger, Recorder,  # noqa: F401
                                  run_agent)
+from atlas.agents.model import error_detail
 from atlas.common.store import store as store_module
 from atlas.common.store.cost import price_for
 
@@ -150,11 +151,15 @@ class InvestigationResult:
     steps: list = field(default_factory=list)
     mode: str = "single"
     prompt_version: str = ""
+    error: str | None = None         # why a failed investigation failed (the model service's own words)
 
 
-def fallback_diagnosis(stop_reason: str, last_text: str, tool_ids: list[str], last_problems: list[str] | None = None) -> dict:
-    """Atlas's own minimal record when no valid diagnosis was submitted. Not schema-checked."""
-    why = (f"The last submission was rejected: {'; '.join(last_problems)[:900]}" if last_problems
+def fallback_diagnosis(stop_reason: str, last_text: str, tool_ids: list[str], last_problems: list[str] | None = None,
+                       error: str | None = None) -> dict:
+    """Atlas's own minimal record when no valid diagnosis was submitted. Not schema-checked.
+    error: for a failed run, what failed (error_detail), so the summary says why."""
+    why = (f"Cause: {error[:900]}" if error
+           else f"The last submission was rejected: {'; '.join(last_problems)[:900]}" if last_problems
            else f"Last reasoning: {last_text[:600] or '(none)'}")
     return {"summary": f"The investigation stopped ({stop_reason}) before the model submitted a valid diagnosis. {why}",
             "root_cause": None, "confidence": "low",
@@ -217,7 +222,8 @@ def investigate(incident: Incident, settings, model, gateway, conn=None,
     def finish(status, stop_reason, diagnosis, complete, error=None) -> InvestigationResult:
         record_finish(recorder, status, stop_reason, diagnosis, complete, error)
         return InvestigationResult(status, stop_reason, diagnosis, complete, ledger.tool_calls, ledger.tokens,
-                                   ledger.cost, recorder.investigation_id, recorder.steps, "single", prompt_version)
+                                   ledger.cost, recorder.investigation_id, recorder.steps, "single", prompt_version,
+                                   error)
 
     try:
         result = run_agent(agent, first_message(incident, ledger.max_tool_calls, ledger.max_tokens, ledger.max_cost),
@@ -231,9 +237,10 @@ def investigate(incident: Incident, settings, model, gateway, conn=None,
                       fallback_diagnosis("invalid diagnosis" if reason == "invalid_diagnosis" else reason,
                                          result.last_text, tool_ids, result.last_problems or None), False, error=error)
     except Exception as error:                          # model or store outage: record it, never hide it
-        message = f"{type(error).__name__}: {error}"
+        message = error_detail(error)                   # the service's own words; never the request
         try:
-            return finish("failed", "error", fallback_diagnosis("error", "", [i for i, _, _ in book.calls]),
+            return finish("failed", "error",
+                          fallback_diagnosis("error", "", [i for i, _, _ in book.calls], error=message),
                           False, error=message)
         except Exception:
             raise error
