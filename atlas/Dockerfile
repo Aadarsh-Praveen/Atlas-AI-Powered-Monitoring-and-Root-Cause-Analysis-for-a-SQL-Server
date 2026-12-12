@@ -35,6 +35,9 @@ COPY atlas/requirements.txt atlas/requirements.txt
 RUN pip install --no-cache-dir -r atlas/requirements.txt
 
 COPY tools/envconfig.py tools/envconfig.py
+# The ETL's own contract checks: vendor_contract_check runs exactly what the ETL runs (one source).
+# Missing until 2026-12-12: "No module named 'contract'" in production.
+COPY server/etl/contract.py server/etl/contract.py
 COPY knowledge/ knowledge/
 COPY atlas/ atlas/
 

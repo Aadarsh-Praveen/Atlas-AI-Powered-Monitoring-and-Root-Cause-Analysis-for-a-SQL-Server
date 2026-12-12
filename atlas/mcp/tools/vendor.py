@@ -10,6 +10,7 @@ words ("supply.prices.unit_cost: column missing").
 
 from __future__ import annotations
 
+from atlas.common import pg  # Postgres over IPv4 (Container Apps has no IPv6 outbound)
 import sys
 from pathlib import Path
 
@@ -46,7 +47,7 @@ def connect(ctx):
     if login != READER_LOGIN:
         raise ToolError(f"the vendor URL must use the read-only login {READER_LOGIN}, not {login!r}")
     try:
-        conn = psycopg.connect(url, connect_timeout=15, application_name="Atlas/0.1",
+        conn = pg.connect(url, connect_timeout=15, application_name="Atlas/0.1",
                                options=f"-c default_transaction_read_only=on -c statement_timeout={STATEMENT_TIMEOUT_MS}")
     except psycopg.Error as error:
         raise ToolError(f"the vendor is unreachable: {str(error).strip().splitlines()[0]}") from None
@@ -70,6 +71,17 @@ def vendor_feed_freshness(ctx) -> dict:
     return evidence("vendor_feed_freshness", [row], source="vendor Postgres supply.* (shoplite_reader)")
 
 
+ETL_DIR = REPO_ROOT / "server" / "etl"                  # contract.py: in the image too (atlas/Dockerfile)
+
+
+def contract_module():
+    """The ETL's own checks (server/etl/contract.py), so Atlas checks exactly what the ETL checks."""
+    if str(ETL_DIR) not in sys.path:
+        sys.path.insert(0, str(ETL_DIR))
+    import contract
+    return contract
+
+
 @tool("vendor_contract_check", "vendor", """
 Checks the vendor's database against the data contract right now, exactly as the ETL does before
 loading: columns and types, minimum row counts, keys, values (SKU format, cost, currency), every
@@ -77,8 +89,7 @@ item having a price and stock row, and freshness. Returns ok, every problem in p
 'supply.prices.unit_cost: column missing'), the row counts, and the newest change. These are the
 same checks, in the same words, as the ETL's 'validate' stage.""")
 def vendor_contract_check(ctx) -> dict:
-    sys.path.insert(0, str(REPO_ROOT / "server" / "etl"))
-    import contract                                     # the ETL's own checks (server/etl/contract.py)
+    contract = contract_module()
     rules = contract.load_contract(CONTRACT)
     with connect(ctx) as conn:
         result = contract.validate(conn, rules)

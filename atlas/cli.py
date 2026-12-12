@@ -19,6 +19,7 @@ unreviewed, 2 a configuration problem or a failed investigation.
 
 from __future__ import annotations
 
+from atlas.common import pg  # Postgres over IPv4 (Container Apps has no IPv6 outbound)
 import argparse
 import json
 import sys
@@ -53,7 +54,8 @@ def build_incident(args, settings, now: datetime | None = None):
     since = _utc(args.since, "--since") if args.since else until - timedelta(minutes=args.minutes)
     if since >= until:
         raise SystemExit("--since must be before --until")
-    return Incident(args.symptom, since, until, environment=settings.environment)
+    return Incident(args.symptom, since, until, environment=settings.environment,
+                    routine=bool(getattr(args, "routine", False)))
 
 
 def with_budget_overrides(settings, args):
@@ -80,8 +82,10 @@ def write_report(text: str, name: str, reports_dir: Path) -> Path:
 def cmd_investigate(args, settings, model=None, gateway=None, conn=None, reports_dir=REPORTS_DIR) -> int:
     from atlas.agents.investigator import investigate
     from atlas.agents.report import render
-    from atlas.agents.team import investigate_team
+    from atlas.agents.team import budget_for, investigate_team
     settings = with_budget_overrides(settings, args)
+    if getattr(args, "routine", False) and args.single:
+        raise SystemExit("--routine is the team's routine-check budget: not with --single")
     incident = build_incident(args, settings)
     if model is None:
         from atlas.agents.model import model_client
@@ -93,13 +97,15 @@ def cmd_investigate(args, settings, model=None, gateway=None, conn=None, reports
     own_conn = conn is None and not args.no_store
     if own_conn:
         import psycopg
-        conn = psycopg.connect(settings.store_url(), connect_timeout=15)
+        conn = pg.connect(settings.store_url(), connect_timeout=15)
     try:
+        team_budget = budget_for(settings, incident.routine)
         if args.single:
             budget = f"{settings.max_tool_calls} calls, {settings.max_tokens} tokens, ${settings.max_cost_usd}"
         else:
-            budget = (f"{settings.team_max_tool_calls} calls, {settings.team_max_tokens} tokens, "
-                      f"${settings.team_max_cost_usd} for the team")
+            budget = (f"{team_budget.max_tool_calls} calls, {team_budget.max_tokens} tokens, "
+                      f"${team_budget.max_cost} for the team"
+                      + (", ROUTINE CHECK (at most 2 specialist questions)" if incident.routine else ""))
         print(f"Investigating ({settings.environment}, {'single investigator' if args.single else 'team'}): "
               f"{incident.symptom}\nWindow {incident.window_start:%Y-%m-%d %H:%M} to {incident.window_end:%H:%M} UTC; "
               f"budget {budget}.", flush=True)
@@ -117,9 +123,12 @@ def cmd_investigate(args, settings, model=None, gateway=None, conn=None, reports
             "model_deployment": model.deployment, "model_id": settings.model_id,
             "prompt_version": result.prompt_version, "tool_calls": result.tool_calls, "tokens": result.tokens,
             "cost_usd": result.cost_usd,
-            "max_tool_calls": settings.max_tool_calls if args.single else settings.team_max_tool_calls,
-            "max_tokens": settings.max_tokens if args.single else settings.team_max_tokens,
-            "max_cost_usd": settings.max_cost_usd if args.single else settings.team_max_cost_usd}
+            "max_tool_calls": settings.max_tool_calls if args.single else team_budget.max_tool_calls,
+            "max_tokens": settings.max_tokens if args.single else team_budget.max_tokens,
+            "max_cost_usd": settings.max_cost_usd if args.single else team_budget.max_cost,
+            "budget_profile": "routine" if incident.routine else "full",
+            "cache_read_tokens": sum(s.cache_read_tokens or 0 for s in result.steps),
+            "cache_creation_tokens": sum(s.cache_creation_tokens or 0 for s in result.steps)}
     name = str(result.investigation_id) if result.investigation_id else \
         "unstored-" + datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ")
     path = write_report(render(meta, result.diagnosis, result.steps), name, reports_dir)
@@ -138,7 +147,7 @@ def cmd_show(args, settings, conn=None, reports_dir=REPORTS_DIR) -> int:
     own = conn is None
     if own:
         import psycopg
-        conn = psycopg.connect(settings.store_url(), connect_timeout=15)
+        conn = pg.connect(settings.store_url(), connect_timeout=15)
     try:
         row = store.get_investigation(conn, args.investigation_id)
         if row is None:
@@ -160,7 +169,7 @@ def cmd_list(args, settings, conn=None) -> int:
     own = conn is None
     if own:
         import psycopg
-        conn = psycopg.connect(settings.store_url(), connect_timeout=15)
+        conn = pg.connect(settings.store_url(), connect_timeout=15)
     try:
         rows = store.list_investigations(conn, args.limit)
     finally:
@@ -193,6 +202,9 @@ def parser() -> argparse.ArgumentParser:
     inv.add_argument("--max-tokens", type=int, help="override ATLAS_MAX_TOKENS for this run")
     inv.add_argument("--max-cost", help="override ATLAS_MAX_COST_USD for this run, in dollars")
     inv.add_argument("--no-store", action="store_true", help="don't write to the Atlas store (report file only)")
+    inv.add_argument("--routine", action="store_true",
+                     help="the routine-check budget ($0.50, 30 calls, at most 2 specialist questions); team only. "
+                          "Off by default: game days and the evaluation keep the full budget")
     inv.add_argument("--single", action="store_true",
                      help="run the single investigator (Phase 6) instead of the team: the Phase 9 baseline")
     inv.add_argument("--in-process", action="store_true",

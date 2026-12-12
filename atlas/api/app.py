@@ -28,6 +28,7 @@ deduplication makes a retry harmless); a bad caller or body answers 401/400 (no 
 
 from __future__ import annotations
 
+from atlas.common import pg  # Postgres over IPv4 (Container Apps has no IPv6 outbound)
 import json
 import logging
 from datetime import datetime, timedelta, timezone
@@ -66,6 +67,9 @@ class InvestigateBody(BaseModel):
     minutes: int | None = Field(default=None, ge=5, le=1440)     # the last N minutes (default 60)
     since: datetime | None = None                                # or an explicit window (UTC)
     until: datetime | None = None
+    # The routine-check budget ($0.50, 30 calls, at most 2 specialist questions): ONLY when asked for.
+    # The dashboard's "Investigate now" doesn't send it (full budget); nor do game days or the evaluation.
+    routine: bool = False
 
 
 class ChatBody(BaseModel):
@@ -86,7 +90,7 @@ class StoreBackend:
 
     def _connect(self):
         import psycopg
-        return psycopg.connect(self.settings.store_url(), connect_timeout=15)
+        return pg.connect(self.settings.store_url(), connect_timeout=15)
 
     # ---- alerts ----
     def receive(self, alert: alerts.Alert, wakes: bool) -> tuple[str, int | None]:
@@ -133,12 +137,13 @@ class StoreBackend:
             return dashboard.add_decision(conn, incident_id=incident_id, decision=body.decision, decided_by=user,
                                           note=body.note, investigation_id=body.investigation_id)
 
-    def queue_manual(self, symptom: str, since: datetime, until: datetime, user: str) -> int:
+    def queue_manual(self, symptom: str, since: datetime, until: datetime, user: str, routine: bool = False) -> int:
         from atlas.api import queue
         with self._connect() as conn:
             return queue.queue_manual(conn, environment=self.settings.environment, symptom=symptom,
                                       window_start=since, window_end=until, requested_by=user,
-                                      per_day=self.settings.manual_per_day)
+                                      per_day=self.settings.manual_per_day,
+                                      budget_profile="routine" if routine else "full")
 
     def chat(self, body: ChatBody, user: str) -> dict:
         from atlas.agents import assistant
@@ -392,11 +397,13 @@ def create_app(settings=None, backend=None, webhook_auth=None, clock=None) -> Fa
         from atlas.api.queue import ManualLimitReached
         since, until = manual_window(body, clock())
         try:
-            incident_id = backend.queue_manual(body.symptom.strip(), since, until, user)
+            incident_id = backend.queue_manual(body.symptom.strip(), since, until, user, routine=body.routine)
         except ManualLimitReached as error:
             raise HTTPException(429, str(error))
-        log.info("manual investigation queued: incident %s by %s", incident_id, user)
+        log.info("manual investigation queued: incident %s by %s%s", incident_id, user,
+                 " (routine check)" if body.routine else "")
         return {"incident_id": incident_id, "window_start": since, "window_end": until,
+                "budget_profile": "routine" if body.routine else "full",
                 "message": f"Queued as incident {incident_id}. {JOB_WAIT}"}
 
     @app.post("/chat")

@@ -152,7 +152,7 @@ def test_an_approved_diagnosis_becomes_memory():
     assert (environment, symptom, tools) == ("local", "checkout is slow", ["blocking_chains"])
     assert "inventory" in keywords and root_cause.startswith("An uncommitted UPDATE")
     started = next(p for s, p in conn.sql if s.startswith("INSERT INTO investigations"))
-    assert started[-2:] == ("team", "on")                                   # mode and memory recorded
+    assert started[-3:] == ("team", "on", "full")                           # mode, memory and budget profile
 
 
 @pytest.mark.parametrize("script, env", [
@@ -171,7 +171,7 @@ def test_memory_off_is_recorded_on_the_investigation():
     team.investigate_team(INCIDENT, settings(ATLAS_MEMORY="off"),
                           ScriptedModel(investigation_until_diagnosis() + REVIEWED), FakeGateway(TOOLS), conn=conn)
     started = next(p for s, p in conn.sql if s.startswith("INSERT INTO investigations"))
-    assert started[-1] == "off"
+    assert started[-2] == "off"                                             # memory (then the budget profile)
     with pytest.raises(SettingsError, match="ATLAS_MEMORY"):
         settings(ATLAS_MEMORY="maybe")
 

@@ -7,7 +7,7 @@ in as a query parameter, never into the SQL text.
 
     import psycopg
     from atlas.common.store import store
-    with psycopg.connect(settings.store_url()) as conn:
+    with pg.connect(settings.store_url()) as conn:   # atlas.common.pg: over IPv4
         incident = store.create_incident(conn, ...)
 """
 
@@ -35,12 +35,14 @@ def truncate(text: str | None, limit: int = MAX_STORED_OUTPUT_CHARS) -> tuple[st
 # incidents
 # ---------------------------------------------------------------------------
 def create_incident(conn, *, environment: str, source: str, symptom: str,
-                    window_start: datetime, window_end: datetime, alert_payload: dict | None = None) -> int:
+                    window_start: datetime, window_end: datetime, alert_payload: dict | None = None,
+                    budget_profile: str = "full") -> int:
+    """budget_profile: 'full' or 'routine' (migration 006; only an explicit flag sets 'routine')."""
     row = conn.execute(
-        """INSERT INTO incidents (environment, source, symptom, alert_payload, window_start, window_end)
-           VALUES (%s, %s, %s, %s, %s, %s) RETURNING incident_id""",
+        """INSERT INTO incidents (environment, source, symptom, alert_payload, window_start, window_end, budget_profile)
+           VALUES (%s, %s, %s, %s, %s, %s, %s) RETURNING incident_id""",
         (environment, source, symptom, Jsonb(alert_payload) if alert_payload is not None else None,
-         window_start, window_end)).fetchone()
+         window_start, window_end, budget_profile)).fetchone()
     return row[0]
 
 
@@ -53,14 +55,15 @@ def set_incident_status(conn, incident_id: int, status: str) -> None:
 # ---------------------------------------------------------------------------
 def start_investigation(conn, *, incident_id: int, model_provider: str, model_deployment: str, model_id: str,
                         prompt_version: str, max_tool_calls: int, max_tokens: int, max_cost_usd: Decimal,
-                        mode: str = "single", memory: str = "off") -> int:
-    """mode: 'single' (Phase 6's investigator) or 'team' (migration 002); memory: 'on'/'off' (003)."""
+                        mode: str = "single", memory: str = "off", budget_profile: str = "full") -> int:
+    """mode: 'single' (Phase 6's investigator) or 'team' (migration 002); memory: 'on'/'off' (003);
+    budget_profile: 'full' or 'routine' (006)."""
     row = conn.execute(
         """INSERT INTO investigations (incident_id, model_provider, model_deployment, model_id, prompt_version,
-                                       max_tool_calls, max_tokens, max_cost_usd, mode, memory)
-           VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s) RETURNING investigation_id""",
+                                       max_tool_calls, max_tokens, max_cost_usd, mode, memory, budget_profile)
+           VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s) RETURNING investigation_id""",
         (incident_id, model_provider, model_deployment, model_id, prompt_version,
-         max_tool_calls, max_tokens, max_cost_usd, mode, memory)).fetchone()
+         max_tool_calls, max_tokens, max_cost_usd, mode, memory, budget_profile)).fetchone()
     conn.execute("UPDATE incidents SET status = 'investigating' WHERE incident_id = %s", (incident_id,))
     return row[0]
 
@@ -78,10 +81,14 @@ def finish_investigation(conn, investigation_id: int, *, status: str, stop_reaso
                                 AND tool_name NOT LIKE 'ask\\_%%'),   -- an escaped _ : a literal underscore
                input_tokens  = (SELECT coalesce(sum(input_tokens), 0)  FROM steps WHERE investigation_id = %s),
                output_tokens = (SELECT coalesce(sum(output_tokens), 0) FROM steps WHERE investigation_id = %s),
+               cache_creation_tokens = (SELECT coalesce(sum(cache_creation_tokens), 0) FROM steps
+                                        WHERE investigation_id = %s),
+               cache_read_tokens     = (SELECT coalesce(sum(cache_read_tokens), 0) FROM steps
+                                        WHERE investigation_id = %s),
                cost_usd      = (SELECT coalesce(sum(cost_usd), 0)      FROM steps WHERE investigation_id = %s)
            WHERE investigation_id = %s""",
         (status, stop_reason, error_message, investigation_id, investigation_id, investigation_id,
-         investigation_id, investigation_id))
+         investigation_id, investigation_id, investigation_id, investigation_id))
 
 
 # ---------------------------------------------------------------------------
@@ -101,6 +108,8 @@ class Step:
     cost_usd: Decimal | None = None
     error: str | None = None
     agent: str = "investigator"         # which agent took the step (migration 002)
+    cache_creation_tokens: int | None = None   # prompt caching (migration 006): written to the cache
+    cache_read_tokens: int | None = None       # ... and read from it (input_tokens is the uncached rest)
 
 
 def add_step(conn, investigation_id: int, step: Step) -> int:
@@ -109,13 +118,15 @@ def add_step(conn, investigation_id: int, step: Step) -> int:
     row = conn.execute(
         """INSERT INTO steps (investigation_id, seq, kind, started_at, duration_ms, tool_name, tool_use_id,
                               input, output_text, output_chars, output_truncated,
-                              input_tokens, output_tokens, cost_usd, error, agent)
+                              input_tokens, output_tokens, cost_usd, error, agent,
+                              cache_creation_tokens, cache_read_tokens)
            VALUES (%s, (SELECT coalesce(max(seq), 0) + 1 FROM steps WHERE investigation_id = %s),
-                   %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
+                   %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
            RETURNING seq""",
         (investigation_id, investigation_id, step.kind, step.started_at, step.duration_ms, step.tool_name,
          step.tool_use_id, Jsonb(step.input), stored, full_length, truncated,
-         step.input_tokens, step.output_tokens, step.cost_usd, step.error, step.agent)).fetchone()
+         step.input_tokens, step.output_tokens, step.cost_usd, step.error, step.agent,
+         step.cache_creation_tokens, step.cache_read_tokens)).fetchone()
     return row[0]
 
 

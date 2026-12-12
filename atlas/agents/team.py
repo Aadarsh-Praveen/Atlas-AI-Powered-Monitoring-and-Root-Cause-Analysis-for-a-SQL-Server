@@ -31,7 +31,7 @@ from pathlib import Path
 
 import jsonschema
 
-from atlas.agents.engine import Agent, CallBook, Ledger, Recorder, run_agent
+from atlas.agents.engine import Agent, CallBook, Ledger, Recorder, run_agent, schema_problems
 from atlas.agents.model import error_detail
 from atlas.agents.investigator import (PROMPTS_DIR, STOP_REASON, Incident, InvestigationResult, diagnosis_problems,
                                        fallback_diagnosis, first_message, load_prompt, load_schema, record_finish,
@@ -56,6 +56,36 @@ COMMANDER_RESERVE_TOKENS = 40_000
 # Kept for the auditor and the scribe (B2), out of the incident's tokens.
 REVIEW_RESERVE_TOKENS = 60_000
 MIN_SPECIALIST_COST = Decimal("0.03")         # below this, a question isn't worth asking
+
+
+@dataclass(frozen=True)
+class Budget:
+    """One investigation's budgets. FULL comes from the settings; ROUTINE is fixed (2026-12-12)."""
+    profile: str                            # 'full' or 'routine', stored on the investigation
+    max_cost: Decimal
+    max_tool_calls: int
+    max_tokens: int
+    specialist_cost: Decimal                # per question
+    specialist_calls: int
+    auditor_cost: Decimal
+    scribe_cost: Decimal
+    max_questions: int | None               # specialist questions per investigation (None: no cap)
+
+
+# A routine health check: a quick look, not a deep dig. Chosen ONLY by an explicit flag
+# ("routine": true on POST /investigate, --routine on the command line), never by an incident's
+# source: alert incidents, game days and the evaluation keep the full budget.
+ROUTINE = dict(max_cost=Decimal("0.50"), max_tool_calls=30, specialist_cost=Decimal("0.12"), specialist_calls=6,
+               auditor_cost=Decimal("0.10"), scribe_cost=Decimal("0.05"), max_questions=2)
+
+
+def budget_for(settings, routine: bool) -> Budget:
+    full = Budget("full", settings.team_max_cost_usd, settings.team_max_tool_calls, settings.team_max_tokens,
+                  settings.specialist_max_cost_usd, settings.specialist_max_tool_calls,
+                  settings.auditor_max_cost_usd, settings.scribe_max_cost_usd, None)
+    if not routine:
+        return full
+    return Budget("routine", max_tokens=full.max_tokens, **ROUTINE)
 
 
 @dataclass(frozen=True)
@@ -85,7 +115,9 @@ SPECIALISTS = (
     Specialist("telemetry_specialist", "Telemetry specialist",
                "Telemetry: Log Analytics, production only, up to 31 days: the collector's tables (SQL Server "
                "internals and operations, every minute), the API's requests, dependencies and exceptions "
-               "from Application Insights, and the VM agent's counters and events.",
+               "from Application Insights, and the VM agent's counters and events. Its KQL uses only the "
+               "columns the tool lists for each table, and never names a new column with a KQL reserved "
+               "word (first, last, range, ...).",
                ("log_analytics",)),
 )
 
@@ -109,8 +141,7 @@ def load_findings_schema() -> dict:
 
 
 def findings_problems(findings: dict, schema: dict, book: CallBook) -> list[str]:
-    problems = [f"{'/'.join(map(str, e.absolute_path)) or '(top)'}: {e.message}"
-                for e in jsonschema.Draft202012Validator(schema).iter_errors(findings)]
+    problems = schema_problems(findings, schema)
     return problems + book.citation_problems(findings.get("findings"), "findings")
 
 
@@ -137,16 +168,10 @@ def _load(path: Path) -> dict:
 
 
 def review_problems(review: dict, schema: dict) -> list[str]:
-    problems = [f"{'/'.join(map(str, e.absolute_path)) or '(top)'}: {e.message}"
-                for e in jsonschema.Draft202012Validator(schema).iter_errors(review)]
+    problems = schema_problems(review, schema)
     if review.get("verdict") == "send_back" and not review.get("objections"):
         problems.append("objections: a send_back needs at least one objection (what's wrong, and what would fix it)")
     return problems
-
-
-def schema_problems(output: dict, schema: dict) -> list[str]:
-    return [f"{'/'.join(map(str, e.absolute_path)) or '(top)'}: {e.message}"
-            for e in jsonschema.Draft202012Validator(schema).iter_errors(output)]
 
 
 def as_cited(diagnosis: dict, book: CallBook) -> dict:
@@ -200,14 +225,16 @@ def investigate_team(incident: Incident, settings, model, gateway, conn=None,
     review_schema, prose_schema = _load(REVIEW_SCHEMA_FILE), _load(PROSE_SCHEMA_FILE)
     prompt_version = "+".join(version for _, version in prompts.values())
 
-    auditor_share, scribe_share = settings.auditor_max_cost_usd, settings.scribe_max_cost_usd
-    ledger = Ledger(settings.team_max_tool_calls, settings.team_max_tokens, settings.team_max_cost_usd,
+    budget = budget_for(settings, incident.routine)
+    auditor_share, scribe_share = budget.auditor_cost, budget.scribe_cost
+    ledger = Ledger(budget.max_tool_calls, budget.max_tokens, budget.max_cost,
                     settings.model_id, settings.price_multiplier,
                     reserved_cost=auditor_share + scribe_share, reserved_tokens=REVIEW_RESERVE_TOKENS)
     price_for(ledger.model_id)                      # refuse an unknown price BEFORE recording anything
     book, recorder = CallBook(), Recorder(conn)
     definitions = gateway.definitions()
     findings_log: list[str] = []                    # every specialist answer, as the Commander saw it
+    questions = 0                                   # specialist questions asked (the routine profile caps them)
     record_start(recorder, incident, model, ledger, prompt_version, "team",
                  "on" if settings.memory_enabled else "off", incident_id=incident_id)
 
@@ -215,15 +242,20 @@ def investigate_team(incident: Incident, settings, model, gateway, conn=None,
 
     def ask(specialist: Specialist):
         def handler(arguments: dict) -> tuple[str, bool]:
+            nonlocal questions
             question = (arguments.get("question") or "").strip()
             if len(question) < 10:
                 return "REFUSED: ask a specific question (at least a sentence).", True
-            max_cost = min(settings.specialist_max_cost_usd, ledger.available_cost - COMMANDER_RESERVE_COST)
-            max_calls = min(settings.specialist_max_tool_calls, ledger.available_tool_calls)
+            if budget.max_questions is not None and questions >= budget.max_questions:
+                return (f"REFUSED: this is a routine check: at most {budget.max_questions} specialist questions. "
+                        f"Submit the diagnosis with what you have."), True
+            max_cost = min(budget.specialist_cost, ledger.available_cost - COMMANDER_RESERVE_COST)
+            max_calls = min(budget.specialist_calls, ledger.available_tool_calls)
             max_tokens = ledger.available_tokens - COMMANDER_RESERVE_TOKENS
             if max_cost < MIN_SPECIALIST_COST or max_calls <= 0 or max_tokens <= 0:
                 return ("REFUSED: the incident's budget is nearly spent; submit the diagnosis with what you have.",
                         True)
+            questions += 1
             agent = Agent(
                 name=specialist.name,
                 prompt=specialist_prompt.replace("{title}", specialist.title).replace("{scope}", specialist.scope),
@@ -271,7 +303,8 @@ def investigate_team(incident: Incident, settings, model, gateway, conn=None,
         name="commander", prompt=commander_prompt.replace("{team}", team_description()),
         prompt_version=commander_version, tools=tools_for(definitions, (MEMORY_GROUP,)),
         finish=submit_tool(diagnosis_schema), validate=lambda d: diagnosis_problems(d, diagnosis_schema, book),
-        accept=lambda d: resolved(d, book), handlers=handlers)
+        accept=lambda d: resolved(d, book), handlers=handlers,
+        cache_ttl="1h")                             # it waits while specialists work: a 5-minute cache would expire
 
     auditor_spent = Decimal("0")
 
@@ -330,8 +363,11 @@ def investigate_team(incident: Incident, settings, model, gateway, conn=None,
                                    error)
 
     try:
-        result = run_agent(commander, first_message(incident, ledger.max_tool_calls, ledger.max_tokens,
-                                                    ledger.max_cost), model, gateway, ledger, book, recorder)
+        opening = first_message(incident, ledger.max_tool_calls, ledger.max_tokens, ledger.max_cost)
+        if budget.max_questions is not None:
+            opening += (f"\n\nThis is a ROUTINE CHECK on a small budget: at most {budget.max_questions} specialist "
+                        "questions, so choose the areas that matter most.")
+        result = run_agent(commander, opening, model, gateway, ledger, book, recorder)
         reason = STOP_REASON.get(result.stop_reason, result.stop_reason)
         if result.output is None:
             error = "; ".join(result.last_problems)[:2000] if reason == "invalid_diagnosis" else None

@@ -49,6 +49,61 @@ EMPTY_RESULT = "(empty result)"     # stands in for a tool result with no text
 FINAL_RETRIES = 1                   # follow-ups when the final turn doesn't call the finish tool
 
 
+JSON_KINDS = {"array": list, "object": dict}
+TYPE_WORDS = {"array": "a JSON array (a list)", "object": "a JSON object", "string": "text", "integer": "a whole number",
+              "number": "a number", "boolean": "true or false", "null": "null"}
+GOT_WORDS = {str: "text", list: "an array", dict: "an object", int: "a number", float: "a number", bool: "true/false",
+             type(None): "null"}
+
+
+def coerce_json_strings(value, schema: dict):
+    """A finish input with array/object fields sent as JSON TEXT parsed back into arrays/objects
+    (one level of nesting deep). The model sometimes quotes a list; a valid one is accepted as it
+    was meant. Anything that doesn't parse to the right kind is left as is, for the schema to explain."""
+    if not isinstance(value, dict) or not isinstance(schema, dict):
+        return value
+    out = dict(value)
+    for name, spec in (schema.get("properties") or {}).items():
+        kinds = spec.get("type") if isinstance(spec, dict) else None
+        kinds = kinds if isinstance(kinds, list) else [kinds]
+        wanted = [JSON_KINDS[k] for k in kinds if k in JSON_KINDS]
+        field = out.get(name)
+        if wanted and isinstance(field, str) and field.strip()[:1] in "[{":
+            try:
+                parsed = json.loads(field)
+            except ValueError:
+                parsed = None
+            if isinstance(parsed, tuple(wanted)):
+                out[name] = parsed
+        if isinstance(out.get(name), dict) and "object" in kinds:
+            out[name] = coerce_json_strings(out[name], spec)
+    return out
+
+
+def schema_problems(value, schema: dict) -> list[str]:
+    """Why a finish input breaks its schema, one line each, saying what to send instead. Never echoes
+    a long bad value back (jsonschema's own messages quote it whole)."""
+    import jsonschema
+    problems = []
+    for e in jsonschema.Draft202012Validator(schema).iter_errors(value):
+        where = "/".join(map(str, e.absolute_path)) or "(top)"
+        if e.validator == "type":
+            wanted = e.validator_value if isinstance(e.validator_value, list) else [e.validator_value]
+            text = f"{where}: must be {' or '.join(TYPE_WORDS.get(w, w) for w in wanted)}, not {GOT_WORDS.get(type(e.instance), 'that')}"
+            if isinstance(e.instance, str) and ("<invoke" in e.instance or "<parameter" in e.instance):
+                text += " (the field held tool-call markup: put the value itself in the field, e.g. [{...}, ...])"
+        elif e.validator == "maxLength":
+            text = f"{where}: {len(e.instance)} characters, at most {e.validator_value}: shorten it"
+        elif e.validator == "minLength":
+            text = f"{where}: {len(e.instance)} characters, at least {e.validator_value}"
+        elif e.validator == "maxItems":
+            text = f"{where}: {len(e.instance)} items, at most {e.validator_value}: keep the most important"
+        else:
+            text = f"{where}: {e.message[:300]}"
+        problems.append(text)
+    return problems
+
+
 def assistant_content(reply) -> list[dict]:
     """The assistant turn to send back. The Messages API refuses a text block that is empty or only
     whitespace (400 invalid_request_error), and Claude can write one, e.g. "\\n\\n" before parallel
@@ -79,6 +134,7 @@ class Agent:
     max_tokens: int | None = None
     max_turns: int | None = None                # model turns, the forced finish included (None: no cap)
     max_output_tokens: int = MAX_OUTPUT_TOKENS  # per model call; smaller for a short answer on a small budget
+    cache_ttl: str | None = "5m"                # prompt caching: "5m", "1h" (the commander waits on specialists), None
 
 
 # ---------------------------------------------------------------------------
@@ -301,7 +357,8 @@ def run_agent(agent: Agent, first_message: str, model, gateway, ledger: Ledger, 
         # ---- one model turn ----
         started, t0 = datetime.now(timezone.utc), time.monotonic()
         reply = model.create(system=agent.prompt, messages=messages, tools=tools,
-                             max_tokens=agent.max_output_tokens)          # tool_choice: auto, always
+                             max_tokens=agent.max_output_tokens,           # tool_choice: auto, always
+                             cache_ttl=agent.cache_ttl)
         run.turns += 1
         call_cost = cost_usd(ledger.model_id, reply.usage, ledger.multiplier)
         for counter in (ledger, run):
@@ -318,7 +375,8 @@ def run_agent(agent: Agent, first_message: str, model, gateway, ledger: Ledger, 
             output_text=reply.text + ("\n" + json.dumps([{"id": c.id, "name": c.name, "input": c.input}
                                                          for c in reply.tool_calls]) if reply.tool_calls else ""),
             input_tokens=reply.usage.input_tokens, output_tokens=reply.usage.output_tokens, cost_usd=call_cost,
-            agent=agent.name))
+            cache_creation_tokens=reply.usage.cache_creation_input_tokens,
+            cache_read_tokens=reply.usage.cache_read_input_tokens, agent=agent.name))
         messages.append({"role": "assistant", "content": assistant_content(reply)})
 
         # ---- no tool call: nudge once, then give up (the final turn: retry_final, below) ----
@@ -340,6 +398,7 @@ def run_agent(agent: Agent, first_message: str, model, gateway, ledger: Ledger, 
             when, t1 = datetime.now(timezone.utc), time.monotonic()
             if call.name == finish_name:
                 attempts += 1
+                call.input = coerce_json_strings(call.input, agent.finish.get("input_schema") or {})
                 problems = agent.validate(call.input) if isinstance(call.input, dict) else ["the input must be an object"]
                 recorder.step(store_module.Step(
                     kind="tool_call", started_at=when, duration_ms=0,

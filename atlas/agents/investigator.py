@@ -24,7 +24,7 @@ from pathlib import Path
 
 import jsonschema
 
-from atlas.agents.engine import (MAX_SUBMIT_ATTEMPTS, Agent, CallBook, Ledger, Recorder,  # noqa: F401
+from atlas.agents.engine import (MAX_SUBMIT_ATTEMPTS, Agent, CallBook, Ledger, Recorder, schema_problems,  # noqa: F401
                                  run_agent)
 from atlas.agents.model import error_detail
 from atlas.common.store import store as store_module
@@ -49,6 +49,7 @@ class Incident:
     environment: str = "local"
     source: str = "symptom"                 # or "alert"
     alert_payload: dict | None = None
+    routine: bool = False                   # the routine-check budget profile (team.ROUTINE); only an explicit flag sets it
 
 
 def incident_from_alert(payload: dict, environment: str, now: datetime | None = None) -> Incident:
@@ -122,8 +123,7 @@ def resolve_ref(ref, calls) -> str | None:
 def diagnosis_problems(diagnosis: dict, schema: dict, calls) -> list[str]:
     """Why a submitted diagnosis is rejected ([] = accepted). Each problem says what to change.
     calls: a CallBook, or [(tool_use_id, tool name), ...] in call order."""
-    problems = [f"{'/'.join(map(str, e.absolute_path)) or '(top)'}: {e.message}"
-                for e in jsonschema.Draft202012Validator(schema).iter_errors(diagnosis)]
+    problems = schema_problems(diagnosis, schema)
     evidence = diagnosis.get("evidence") if isinstance(diagnosis, dict) else None
     return problems + _book(calls).citation_problems(evidence, "evidence")
 
@@ -171,17 +171,19 @@ def fallback_diagnosis(stop_reason: str, last_text: str, tool_ids: list[str], la
 
 def record_start(recorder: Recorder, incident: Incident, model, ledger: Ledger, prompt_version: str, mode: str,
                  memory: str = "off", incident_id: int | None = None) -> None:
+    profile = "routine" if incident.routine else "full"
     """incident_id: an incident already in the store (the worker's queued one); otherwise one is created."""
     if recorder.conn is None:
         return
     recorder.incident_id = incident_id or store_module.create_incident(
         recorder.conn, environment=incident.environment, source=incident.source, symptom=incident.symptom,
-        window_start=incident.window_start, window_end=incident.window_end, alert_payload=incident.alert_payload)
+        window_start=incident.window_start, window_end=incident.window_end, alert_payload=incident.alert_payload,
+        budget_profile=profile)
     recorder.investigation_id = store_module.start_investigation(
         recorder.conn, incident_id=recorder.incident_id, model_provider=model.provider,
         model_deployment=model.deployment, model_id=ledger.model_id, prompt_version=prompt_version,
         max_tool_calls=ledger.max_tool_calls, max_tokens=ledger.max_tokens, max_cost_usd=ledger.max_cost, mode=mode,
-        memory=memory)
+        memory=memory, budget_profile=profile)
     recorder.commit()
 
 

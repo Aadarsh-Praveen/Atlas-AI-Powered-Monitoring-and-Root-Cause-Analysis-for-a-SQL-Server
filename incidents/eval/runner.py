@@ -170,6 +170,7 @@ class RunRecord:
     notes: list = field(default_factory=list)
     tool_calls: int | None = None
     environment: str = "local"              # local | production (a hosted run, written by `record`)
+    budget_profile: str | None = None       # full (always, from here) | routine (only if someone asked for it)
 
 
 # ---------------------------------------------------------------------------
@@ -219,6 +220,7 @@ def hosted_record(stored: dict, scenario: str | None, notes: bool) -> RunRecord:
                        atlas_finished_at=finished.isoformat() if finished else None,
                        investigation_id=stored["investigation_id"], incident_id=stored.get("incident_id"),
                        status=stored.get("status"), tool_calls=stored.get("tool_calls"),
+                       budget_profile=stored.get("budget_profile"),
                        cost_usd=str(stored["cost_usd"]) if stored.get("cost_usd") is not None else None,
                        outcome="done", environment="production")
     if stored.get("memory") != "off":
@@ -352,6 +354,7 @@ class Runner:
             record.cost_usd = str(stored.get("cost_usd")) if stored.get("cost_usd") is not None else None
             record.tool_calls = stored.get("tool_calls")
             record.incident_id = record.incident_id or stored.get("incident_id")
+            record.budget_profile = stored.get("budget_profile")
             record.outcome = "done"
         else:
             record.outcome = "atlas_failed"

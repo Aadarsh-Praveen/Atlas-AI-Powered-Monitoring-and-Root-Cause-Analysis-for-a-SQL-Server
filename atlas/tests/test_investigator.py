@@ -337,8 +337,8 @@ def test_investigation_2_rejections_say_why_and_list_the_valid_references():
     model = inv2_model(INV2_ATTEMPT_1, INV2_ATTEMPT_2, INV2_ATTEMPT_3)
     inv.investigate(INCIDENT, settings(), model, FakeGateway(INV2_TOOLS))
     first_rejection = model.requests[3]["messages"][-1]["content"][0]["content"]
-    assert "evidence: '\\n' is not of type 'array'" in first_rejection
-    assert "recommended_fix: '\\n' is not of type 'object'" in first_rejection
+    assert "evidence: must be a JSON array (a list), not text" in first_rejection
+    assert "recommended_fix: must be a JSON object, not text" in first_rejection
     second_rejection = model.requests[4]["messages"][-1]["content"][0]["content"]
     assert "'toolu_blocking_chains' doesn't name a tool call" in second_rejection
     assert ("#1 server_overview, #2 active_requests, #3 blocking_chains, #4 current_waits, #5 extended_events"
@@ -359,7 +359,7 @@ def test_the_old_failure_three_bad_submissions_is_reported_with_every_problem():
     text = render({"status": result.status, "stop_reason": result.stop_reason}, result.diagnosis, result.steps)
     section = text[text.index("## Rejected submissions"):text.index("## The run")]
     assert section.count("Step ") == 3
-    assert "is not of type 'array'" in section and "'toolu_y' doesn't name a tool call" in section
+    assert "must be a JSON array (a list), not text" in section and "'toolu_y' doesn't name a tool call" in section
 
 
 @pytest.mark.parametrize("ref, expected", [("#3", "c"), ("3", "c"), ("call 3", "c"), ("Call #3", "c"), ("c", "c"),

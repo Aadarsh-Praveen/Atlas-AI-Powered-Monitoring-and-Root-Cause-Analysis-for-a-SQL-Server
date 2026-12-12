@@ -30,9 +30,9 @@ class ScriptedModel:
         self.replies = list(replies)
         self.requests: list[dict] = []
 
-    def create(self, *, system, messages, tools, max_tokens, tool_choice=None) -> ModelReply:
+    def create(self, *, system, messages, tools, max_tokens, tool_choice=None, cache_ttl=None) -> ModelReply:
         self.requests.append({"system": system, "messages": [m for m in messages], "tools": tools,
-                              "max_tokens": max_tokens, "tool_choice": tool_choice})
+                              "max_tokens": max_tokens, "tool_choice": tool_choice, "cache_ttl": cache_ttl})
         if not self.replies:
             raise AssertionError("the script ran out of replies")
         next_reply = self.replies.pop(0)
@@ -95,7 +95,7 @@ class StrictScriptedModel(ScriptedModel):
     using up a reply), including a forced tool_choice ("tool" or "any"), which Claude on Foundry
     refuses. Use it to prove Atlas never builds a request the service would reject."""
 
-    def create(self, *, system, messages, tools, max_tokens, tool_choice=None) -> ModelReply:
+    def create(self, *, system, messages, tools, max_tokens, tool_choice=None, cache_ttl=None) -> ModelReply:
         problems = request_problems(messages)
         if tool_choice and tool_choice.get("type") in ("tool", "any"):     # exactly as Foundry refuses it
             problems.insert(0, 'tool_choice: type "tool" and "any" are not supported for this model')
@@ -103,7 +103,7 @@ class StrictScriptedModel(ScriptedModel):
             self.requests.append({"system": system, "messages": list(messages), "refused": problems})
             raise FakeBadRequest(problems[0])
         return super().create(system=system, messages=messages, tools=tools, max_tokens=max_tokens,
-                              tool_choice=tool_choice)
+                              tool_choice=tool_choice, cache_ttl=cache_ttl)
 
 
 class FakeGateway:

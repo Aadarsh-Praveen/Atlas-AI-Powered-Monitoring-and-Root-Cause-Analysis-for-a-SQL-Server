@@ -35,6 +35,7 @@ same read-only checks and audit (atlas/mcp/server.py's call_tool_sync).
 
 from __future__ import annotations
 
+from atlas.common import pg  # Postgres over IPv4 (Container Apps has no IPv6 outbound)
 import logging
 import signal
 import threading
@@ -63,7 +64,8 @@ def incident_of(row: dict) -> Incident:
     """A claimed incidents row -> what the team investigates."""
     return Incident(row["symptom"], row["window_start"], row["window_end"], environment=row["environment"],
                     source=row.get("source") or ("alert" if row.get("alert_payload") is not None else "symptom"),
-                    alert_payload=row.get("alert_payload"))
+                    alert_payload=row.get("alert_payload"),
+                    routine=row.get("budget_profile") == "routine")      # only what was explicitly asked for
 
 
 class Worker:
@@ -182,7 +184,7 @@ def production_worker(settings) -> Worker:
         finally:
             gateway.close()
 
-    return Worker(settings, lambda: psycopg.connect(settings.store_url(), connect_timeout=15), investigate)
+    return Worker(settings, lambda: pg.connect(settings.store_url(), connect_timeout=15), investigate)
 
 
 def main(argv: list[str] | None = None) -> int:

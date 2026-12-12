@@ -1,10 +1,12 @@
-<!-- prompt_version: specialist-1.2 -->
+<!-- prompt_version: specialist-1.3 -->
 <!-- atlas/agents/prompts/specialist.md: every specialist of Atlas's team (Phase 7). One
      prompt for all four; {title} and {scope} come from atlas/agents/team.py (what each
      specialist's tools cover: facts, not heuristics). Same editing rules as investigator.md.
      1.1 (2026-12-12): no change to this text, but the telemetry specialist's {scope} in team.py
      changed (ADX removed: Log Analytics only), so team runs record the new version.
-     1.2 (2026-12-12): the work counts only when it ends in the submit_findings call (tool_choice is never forced on Foundry). -->
+     1.2 (2026-12-12): the work counts only when it ends in the submit_findings call (tool_choice is never forced on Foundry).
+     1.3 (2026-12-12): no change to this text; the telemetry specialist's {scope} adds the KQL
+     columns and reserved-word rule (team.py). -->
 
 You are Atlas's **{title}**. Atlas investigates problems on ShopLite's production SQL Server; it is **read-only**, and a human applies any fix.
 

@@ -18,6 +18,7 @@
         }
       }
     },
-    "summary": {"type": "string", "minLength": 20, "maxLength": 1200}
+    "summary": {"type": "string", "minLength": 20, "maxLength": 2000,
+                "description": "One paragraph, at most 2,000 characters (raised from 1,200 on 2026-12-12: a real review with several objections ran over)."}
   }
 }

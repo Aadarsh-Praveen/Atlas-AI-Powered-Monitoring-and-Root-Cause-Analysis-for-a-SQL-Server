@@ -81,7 +81,7 @@ class ManualLimitReached(Exception):
 
 
 def queue_manual(conn, *, environment: str, symptom: str, window_start, window_end, requested_by: str,
-                 per_day: int) -> int:
+                 per_day: int, budget_profile: str = "full") -> int:
     """"Investigate now" from the dashboard (Phase 8): a queued incident of source 'manual', for the
     next job run. At most `per_day` per UTC day and environment (each can spend a team budget).
     No alert rule, so it never deduplicates with alerts or with another manual request."""
@@ -94,9 +94,10 @@ def queue_manual(conn, *, environment: str, symptom: str, window_start, window_e
         raise ManualLimitReached(f"{today} manual investigations already today (UTC); the limit is {per_day} "
                                  "(ATLAS_MANUAL_PER_DAY)")
     incident_id = _one(conn, """
-        INSERT INTO incidents (environment, source, symptom, window_start, window_end, status, requested_by)
-        VALUES (%s, 'manual', %s, %s, %s, 'queued', %s) RETURNING incident_id""",
-        (environment, symptom, window_start, window_end, requested_by))
+        INSERT INTO incidents (environment, source, symptom, window_start, window_end, status, requested_by,
+                               budget_profile)
+        VALUES (%s, 'manual', %s, %s, %s, 'queued', %s, %s) RETURNING incident_id""",
+        (environment, symptom, window_start, window_end, requested_by, budget_profile))
     conn.commit()
     return incident_id
 
@@ -110,7 +111,8 @@ def claim_next(conn) -> dict | None:
         UPDATE incidents SET status = 'investigating', claimed_at = now()
         WHERE incident_id = (SELECT incident_id FROM incidents WHERE status = 'queued'
                              ORDER BY created_at LIMIT 1 FOR UPDATE SKIP LOCKED)
-        RETURNING incident_id, environment, source, symptom, alert_payload, window_start, window_end, alert_rule""")
+        RETURNING incident_id, environment, source, symptom, alert_payload, window_start, window_end, alert_rule,
+                  budget_profile""")
     row = cur.fetchone()
     conn.commit()
     return dict(zip([c.name for c in cur.description], row)) if row else None

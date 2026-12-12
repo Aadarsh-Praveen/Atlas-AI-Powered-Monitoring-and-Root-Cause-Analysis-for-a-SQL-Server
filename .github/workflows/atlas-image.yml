@@ -4,7 +4,7 @@
 # One image for both atlas-api (the Container App) and atlas-worker (the scheduled
 # Container Apps Job): atlas/Dockerfile, built from the repo root.
 #
-# When: a push to main that changes atlas/, knowledge/ (the image carries the runbooks
+# When: a push to main that changes atlas/, server/etl/contract.py (vendor_contract_check runs it), knowledge/ (the image carries the runbooks
 # Atlas reads), tools/envconfig.py, or this file; or by hand (Actions -> Atlas image ->
 # Run workflow).
 #
@@ -32,6 +32,7 @@ on:
       - "atlas/**"
       - "knowledge/**"
       - "tools/envconfig.py"
+      - "server/etl/contract.py"
       - ".github/workflows/atlas-image.yml"
   workflow_dispatch:
 

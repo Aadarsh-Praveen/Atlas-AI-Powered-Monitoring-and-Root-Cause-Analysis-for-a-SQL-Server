@@ -10,6 +10,7 @@ Applied files must never change: their checksum is stored, and a mismatch
 stops everything (add a new numbered file instead).
 """
 
+from atlas.common import pg  # Postgres over IPv4 (Container Apps has no IPv6 outbound)
 import argparse
 import hashlib
 import re
@@ -94,7 +95,7 @@ def main() -> int:
     except SettingsError as error:
         print(f"[FAIL] {error}")
         return 2
-    with psycopg.connect(url, connect_timeout=15) as conn:
+    with pg.connect(url, connect_timeout=15) as conn:
         todo = pending(conn)
         if args.status:
             print("Pending:", ", ".join(path.name for _, path in todo) if todo else "none")

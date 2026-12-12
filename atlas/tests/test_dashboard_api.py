@@ -53,8 +53,9 @@ class FakeBackend:
         self._record("decide", incident_id, body.decision, body.note, user)
         return {"decision_id": 1, "decision": body.decision, "decided_by": user}
 
-    def queue_manual(self, symptom, since, until, user):
+    def queue_manual(self, symptom, since, until, user, routine=False):
         self._record("queue_manual", symptom, since, until, user)
+        self.routine = routine                          # the budget profile asked for (default: full)
         return 42
 
     def chat(self, body, user):

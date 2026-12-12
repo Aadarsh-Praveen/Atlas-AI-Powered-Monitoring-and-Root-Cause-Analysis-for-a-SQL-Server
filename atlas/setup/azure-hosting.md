@@ -250,7 +250,7 @@ STORE_USER=<the production branch's user>
 LAW_CUSTOMER_ID=$(az monitor log-analytics workspace show -g "$RG_PROD" -n law-shoplite-prod --query customerId -o tsv)
 ```
 
-**Apply the store migrations to the `production` branch** (001–004), from your Mac. The real
+**Apply the store migrations to the `production` branch** (001–006; `migrate --status` lists what's pending), from your Mac. The real
 environment variables win over the root `.env`, so this run talks to production, not dev:
 
 ```bash
@@ -339,7 +339,6 @@ az containerapp job create -g "$RG_ATLAS" -n job-atlas-worker --environment cae-
   --replica-timeout 1800 --replica-retry-limit 1 --replica-completion-count 1 --parallelism 1 \
   --image "$IMAGE" --registry-server "$ACR.azurecr.io" --registry-identity "$ID_ATLAS" \
   --mi-user-assigned "$ID_ATLAS" --cpu 0.5 --memory 1.0Gi \
-  --command "python" --args "-m" "atlas.api.worker" "--drain" \
   --secrets store-password="$STORE_PASSWORD" reader-password="$READER_PASSWORD" \
             vendor-reader-url="$VENDOR_READER_URL" \
   --env-vars AZURE_CLIENT_ID="$ID_ATLAS_CLIENT" \
@@ -352,6 +351,34 @@ az containerapp job create -g "$RG_ATLAS" -n job-atlas-worker --environment cae-
              ATLAS_WORKER_ENABLED=true \
   --tags project=atlas env=prod app=atlas
 ```
+
+**Then set its command** (`python -m atlas.api.worker --drain`). Not with `--command`/`--args` above: the
+CLI reads the `-m` and `--drain` in `--args` as its own options ("unrecognized arguments: -m
+atlas.api.worker --drain"). And not with `az resource update`: it re-sends the whole job, including
+its secrets, whose values Azure never returns, so it fails. `az rest` PATCHes only the template's
+containers (the same container, its image, resources, environment variables, now with a command); the
+secrets aren't touched:
+
+```bash
+JOB_ID=$(az containerapp job show -g "$RG_ATLAS" -n job-atlas-worker --query id -o tsv)
+az containerapp job show -g "$RG_ATLAS" -n job-atlas-worker --query "properties.template" -o json > job-template.json
+python3 - <<'PY'
+import json
+template = json.load(open("job-template.json"))
+container = template["containers"][0]
+container["command"] = ["python"]
+container["args"] = ["-m", "atlas.api.worker", "--drain"]
+json.dump({"properties": {"template": template}}, open("job-patch.json", "w"))
+PY
+az rest --method patch --url "https://management.azure.com${JOB_ID}?api-version=2024-03-01" \
+  --headers "Content-Type=application/json" --body @job-patch.json
+az containerapp job show -g "$RG_ATLAS" -n job-atlas-worker \
+  --query "properties.template.containers[0].{command:command, args:args}" -o json
+rm job-template.json job-patch.json
+```
+
+Expect `{"command": ["python"], "args": ["-m", "atlas.api.worker", "--drain"]}`. (The template holds
+environment variable NAMES and `secretref:` references only, never a secret's value.)
 
 What each setting is for:
 - **`AZURE_CLIENT_ID`**: tells the Azure sign-in library (DefaultAzureCredential) which
@@ -446,6 +473,19 @@ Resume traffic (step 10.1 of the maintenance window).
    ```
    Expect **Succeeded**, and in the portal (job → Execution history → the run → Console logs):
    `queue drained: 0 incident(s) investigated`.
+
+   **Queue a manual investigation** (how investigations start while alerts are parked; the dashboard's
+   "Investigate now" sends the same). The write token **and** `X-Atlas-User` (who asked: recorded with
+   the incident; without it atlas-api answers 401):
+   ```bash
+   curl -s -X POST "https://$API_FQDN/investigate" \
+     -H "Authorization: Bearer $WRITE_TOKEN" -H "X-Atlas-User: <your name or email>" \
+     -H "Content-Type: application/json" \
+     -d '{"symptom": "routine check: is everything healthy?", "minutes": 60}'
+   ```
+   It answers `{"incident_id": N, ...}`. Add `"routine": true` for the routine-check budget ($0.50; a
+   quick health check), or leave it out for the full budget (game days, evaluation, real problems).
+   Then run the job again (above): its log says `investigating incident N`.
 **Steps 2–3: skip while alerts are parked** (2026-12-12: no alert rules exist; they need section 5).
 
 2. **Connect the action group** (`ag-shoplite-email`, Azure portal → Monitor → Alerts → Action
@@ -547,7 +587,7 @@ About 20 minutes. No custom domain for now (decided 2026-12-11): the address cha
 - [ ] 3. Registry; `id-github-atlas` (AcrPush); GitHub secret and variable; first image pushed
 - [ ] 4. `id-atlas` with AcrPull, Log Analytics Reader, Cognitive Services User (no ADX: Log Analytics only)
 - [ ] 5. `app-atlas-webhook`, App ID URI, Microsoft's script run (**skip while alerts are parked**)
-- [ ] 6. Migrations 001–004 on the `production` branch
+- [ ] 6. Migrations 001–006 on the `production` branch
 - [ ] 7–9. Environment, atlas-api (health 200; `/alerts` 401 without a token, or 500 while alerts are parked), the job
 - [ ] 10. 🔧 Maintenance window: listener checked, firewall exception, all six checks as expected
 - [ ] 11. Job run succeeded (secure webhook and test: **skip while alerts are parked**)

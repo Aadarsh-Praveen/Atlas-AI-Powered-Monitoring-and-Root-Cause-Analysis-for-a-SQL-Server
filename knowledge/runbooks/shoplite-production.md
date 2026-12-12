@@ -902,7 +902,7 @@ the design for when they are.
 | What | Where |
 |---|---|
 | The model | Claude Sonnet 5.5 on Foundry: resource `foundry-ai-atlas`, project `atlas`, resource group `rg-atlas`; deployment **`claude-sonnet-5-5`, Global Standard, 50,000 tokens/min and 50 requests/min** (sign-in check passed 2026-12-09; quota needed a pay-as-you-go subscription, zero on the free trial). Entra sign-in, no API key (`atlas/setup/foundry.md`) |
-| The store | Neon project `atlas-store` (**AWS US East 2**; not the vendor database, which is a separate Neon project in US East **1**, section 1): branch `dev` for local runs, `production` for hosted Atlas; database `neondb`; migrations in `atlas/common/store/migrations/` (001–004; `atlas/setup/neon-store.md`). It is also the **queue** |
+| The store | Neon project `atlas-store` (**AWS US East 2**; not the vendor database, which is a separate Neon project in US East **1**, section 1): branch `dev` for local runs, `production` for hosted Atlas; database `neondb`; migrations in `atlas/common/store/migrations/` (001–006; `atlas/setup/neon-store.md`). It is also the **queue** |
 | Its SQL login | `atlas_reader` (section 3), from `snet-atlas` only (section 2) |
 | Its tools | `atlas/mcp/tools/` (26 tools, grouped: SQL Server live, history, schema, operations; Log Analytics KQL, production only, up to 31 days; the vendor; `knowledge/`; incident memory). Locally through the MCP server, hosted in process, the same checks and audit |
 | Its reports | Hosted: the read API, `GET /investigations/<id>/report`. Locally: `atlas/reports/<id>.md` (`atlas show <id>`) |
@@ -985,6 +985,19 @@ per specialist question at most 15 tool calls and $0.40; the auditor's share $0.
 tokens, $1.00 (`ATLAS_MAX_*`). Checked before every model call; when nearly spent, Atlas makes one final
 call asking for the diagnosis and marks it **incomplete**. Prices: `atlas/common/store/cost.py` (Sonnet
 5.5: $2 / $10 per million input / output tokens, read 2026-12-01).
+
+**The routine-check profile** (a quick health check): $0.50 and 30 tool calls for the incident, per
+specialist question at most 6 tool calls and $0.12, the auditor $0.10, the scribe $0.05, and **at most 2
+specialist questions**. Only when asked for explicitly: `"routine": true` on `POST /investigate`, or
+`--routine` on the command line (team only). Everything else, the dashboard's "Investigate now"
+included, runs on the full budget. The investigation records which (`budget_profile`: full or routine;
+the report's run table shows it).
+
+**Prompt caching:** every model call marks the tools, the system prompt and the latest message for
+caching (the commander's for 1 hour, as it waits for specialists; the others' for 5 minutes), so each
+turn re-reads the earlier conversation at 0.05x the input price instead of paying for it again. Each
+step records the tokens written to and read from the cache (`cache_creation_tokens`, `cache_read_tokens`;
+the report shows the totals). Both 0 on every step means caching didn't happen.
 
 **Statuses:** **completed** (the auditor approved), **unreviewed** (still not approved after one
 send-back: the report lists the auditor's objections), **incomplete** (a budget, the model or a stopped

@@ -10,6 +10,7 @@ Reads the Atlas store (Neon), read-only: it's Atlas's own data, not the monitore
 
 from __future__ import annotations
 
+from atlas.common import pg  # Postgres over IPv4 (Container Apps has no IPv6 outbound)
 import re
 
 from .base import ToolError, evidence, tool
@@ -28,7 +29,7 @@ def _memories(ctx) -> list[dict]:
     import psycopg
     from atlas.common.store import store
     try:
-        with psycopg.connect(ctx.settings.store_url(), connect_timeout=15) as conn:
+        with pg.connect(ctx.settings.store_url(), connect_timeout=15) as conn:
             rows = store.recent_memories(conn, ctx.settings.environment)
     except psycopg.Error as error:
         raise ToolError(f"the Atlas store is unreachable: {str(error).splitlines()[0]}") from None

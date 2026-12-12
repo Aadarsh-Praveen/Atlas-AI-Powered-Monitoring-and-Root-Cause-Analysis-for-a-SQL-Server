@@ -33,7 +33,7 @@ class StoreReader:
         with self._connect() as conn:
             cur = conn.execute("""
                 SELECT investigation_id, incident_id, status, stop_reason, mode, memory, prompt_version,
-                       cost_usd, tool_calls, started_at, finished_at
+                       cost_usd, tool_calls, started_at, finished_at, budget_profile
                 FROM investigations WHERE investigation_id = %s""", (investigation_id,))
             row = cur.fetchone()
             return dict(zip([c.name for c in cur.description], row)) if row else None

@@ -97,6 +97,7 @@ atlas investigate --symptom "checkout is slow since 14:20" --minutes 60
 atlas investigate --symptom "..." --since 2026-12-04T14:00:00Z --until 2026-12-04T15:00:00Z
 atlas investigate --alert alert.json          # an Azure Monitor alert, common alert schema
 atlas investigate ... --max-cost 0.30         # a tighter budget for one run (also --max-tool-calls, --max-tokens)
+atlas investigate ... --routine              # the routine-check budget ($0.50, 30 calls, 2 specialist questions)
 atlas show 12                                 # a stored investigation's report (saved to atlas/reports/12.md)
 atlas list                                    # recent investigations: status, cost, root cause
 ```

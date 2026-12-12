@@ -130,9 +130,14 @@ def render(meta: dict, diagnosis: dict | None, steps) -> str:
               "| | |", "|---|---|",
               f"| Status | {meta.get('status')} ({meta.get('stop_reason')}) |",
               f"| Model | {meta.get('model_deployment')} ({meta.get('model_id')}), prompt {meta.get('prompt_version')} |",
+              f"| Budget profile | {meta.get('budget_profile') or 'full'} |",
               f"| Tool calls | {meta.get('tool_calls')} of {meta.get('max_tool_calls')} |",
               f"| Tokens | {tokens} of {meta.get('max_tokens')} |",
-              f"| Cost | {_money(meta.get('cost_usd'))} of {_money(meta.get('max_cost_usd'))} |", ""]
+              f"| Cost | {_money(meta.get('cost_usd'))} of {_money(meta.get('max_cost_usd'))} |"]
+    if meta.get("cache_read_tokens") or meta.get("cache_creation_tokens"):
+        lines.append(f"| Prompt cache | {meta.get('cache_read_tokens') or 0} tokens read, "
+                     f"{meta.get('cache_creation_tokens') or 0} written |")
+    lines.append("")
 
     lines += ["## Steps", "", "| # | Agent | Step | Tool | ms | Tokens | Cost | Note |", "|---|---|---|---|---|---|---|---|"]
     for n, s in enumerate(steps, start=1):

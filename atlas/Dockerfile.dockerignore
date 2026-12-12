@@ -4,6 +4,7 @@
 *
 !atlas/
 !tools/envconfig.py
+!server/etl/contract.py
 !knowledge/
 
 # ...and, inside those, never these (later lines win):

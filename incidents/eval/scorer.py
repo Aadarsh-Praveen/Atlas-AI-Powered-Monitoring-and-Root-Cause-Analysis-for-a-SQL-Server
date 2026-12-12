@@ -12,7 +12,9 @@ Per run:
   control      controls only: 1 when no cause is named (root_cause null, Phase 9 decision 5)
 
 Flags (for the owner's review; the automatic score stands until then):
-  no_category, several_categories, says_no_fault_but_names_a_cause, no_diagnosis, ground_truth_mismatch.
+  no_category, several_categories, says_no_fault_but_names_a_cause, no_diagnosis, ground_truth_mismatch,
+  routine_budget (the investigation ran on the routine-check budget: the evaluation never asks for it, so
+  such a run was started some other way and isn't comparable).
 A review (incidents/eval/reviews.yml, by investigation id; "production:<id>" for a recorded production
 run, since the two store branches' ids overlap) overrides root_cause / control; `final` holds what the
 report uses.
@@ -85,6 +87,8 @@ def score_run(record: dict, stored: dict | None, tool_map: dict, keys: Keys,
     s = Score(run_id=run["run_id"], scenario=run["scenario"], set=run["set"], mode=run["mode"], notes=run["notes"],
               investigation_id=record.get("investigation_id"), status=(stored or {}).get("status"),
               confidence=(d or {}).get("confidence"), cost_usd=record.get("cost_usd"))
+    if record.get("budget_profile") == "routine":
+        s.flags.append("routine_budget")
     if ground_truth_name and run["scenario"] and ground_truth_name != run["scenario"]:
         s.flags.append(f"ground_truth_mismatch: injected {ground_truth_name}, planned {run['scenario']}")
 

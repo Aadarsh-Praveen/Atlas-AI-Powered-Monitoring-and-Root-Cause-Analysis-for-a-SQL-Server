@@ -54,7 +54,36 @@ class ModelClient(Protocol):
     deployment: str
 
     def create(self, *, system: str, messages: list[dict], tools: list[dict], max_tokens: int,
-               tool_choice: dict | None = None) -> ModelReply: ...
+               tool_choice: dict | None = None, cache_ttl: str | None = None) -> ModelReply: ...
+
+
+CACHE_TTLS = {"5m": {"type": "ephemeral"}, "1h": {"type": "ephemeral", "ttl": "1h"}}
+
+
+def with_cache_markers(system: str, messages: list[dict], tools: list[dict], ttl: str | None):
+    """The request's (system, messages, tools) with prompt-caching breakpoints (cache_control): on the
+    LAST tool, on the system prompt, and on the LAST block of the latest message. 3 of the 4 allowed.
+    The cache is a prefix (tools, then system, then the messages up to a breakpoint), so each turn reads
+    everything before its newest message from the cache (0.05x the input price for Sonnet 5.5) and
+    writes only what's new. ttl: "5m" (the default lifetime, refreshed on every hit) or "1h" (for an
+    agent that waits a long time between turns: the commander, while specialists work). None: no
+    caching. Anthropic's prompt-caching page lists Microsoft Foundry as supported ("stable"); prompts
+    under 512 tokens (Sonnet 5.5) simply aren't cached, without an error. Copies: never mutates the
+    conversation the engine keeps."""
+    if ttl is None:
+        return system, messages, tools
+    marker = CACHE_TTLS[ttl]
+    marked_tools = [*tools[:-1], {**tools[-1], "cache_control": marker}] if tools else tools
+    marked_system = [{"type": "text", "text": system, "cache_control": marker}]
+    marked_messages = list(messages)
+    if marked_messages:
+        last = marked_messages[-1]
+        content = last["content"]
+        blocks = [{"type": "text", "text": content}] if isinstance(content, str) else [dict(b) for b in content]
+        if blocks:
+            blocks[-1] = {**blocks[-1], "cache_control": marker}
+        marked_messages[-1] = {**last, "content": blocks}
+    return marked_system, marked_messages, marked_tools
 
 
 def error_detail(error: BaseException) -> str:
@@ -110,7 +139,8 @@ class AnthropicFoundryClient:
         self._client = sdk_client
 
     def create(self, *, system: str, messages: list[dict], tools: list[dict], max_tokens: int,
-               tool_choice: dict | None = None) -> ModelReply:
+               tool_choice: dict | None = None, cache_ttl: str | None = None) -> ModelReply:
+        system, messages, tools = with_cache_markers(system, messages, tools, cache_ttl)
         request = {"model": self.deployment, "system": system, "messages": messages, "tools": tools,
                    "max_tokens": max_tokens}
         if tool_choice:
