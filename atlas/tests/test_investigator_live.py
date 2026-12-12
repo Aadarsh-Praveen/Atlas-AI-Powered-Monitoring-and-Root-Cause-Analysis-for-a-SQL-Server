@@ -1,8 +1,8 @@
 """Integration tests for B4: the MCP gateway as a real subprocess, and (opt-in) one tiny
 call to the Foundry deployment to prove Entra sign-in and the deployment name.
 
-    atlas/.venv/bin/python -m pytest atlas/tests/test_investigator_live.py -v
-    ATLAS_FOUNDRY_INTEGRATION=1 atlas/.venv/bin/python -m pytest atlas/tests/test_investigator_live.py -k foundry -v
+    .venv/bin/python -m pytest atlas/tests/test_investigator_live.py -v
+    ATLAS_FOUNDRY_INTEGRATION=1 .venv/bin/python -m pytest atlas/tests/test_investigator_live.py -k foundry -v
 
 The Foundry test costs a fraction of a cent (about 40 input and 5 output tokens).
 Needs: the model deployed (B6 guide), ATLAS_FOUNDRY_RESOURCE and ATLAS_MODEL_DEPLOYMENT

@@ -2,7 +2,7 @@
 
 This guide puts `atlas/dashboard/` on Vercel as a second project (the storefront is the first), with
 Microsoft Entra ID sign-in limited to your account. You run every step. Decisions behind it: Phase 8
-decisions 1–7 (`docs/phase-8-dashboard.md`).
+decisions 1–7 (the phase's planning notes; summarised in `docs/00-project-overview.md`).
 
 ```
  your browser ──HTTPS──▶ Vercel: atlas-dashboard (Next.js, Node 24)

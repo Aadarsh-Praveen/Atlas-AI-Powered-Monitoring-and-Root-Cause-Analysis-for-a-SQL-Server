@@ -18,5 +18,5 @@ azure-monitor-opentelemetry>=1.6,<2          # OpenTelemetry + Application Insig
 opentelemetry-instrumentation-sqlalchemy>=0.48b0   # SQL calls as dependencies (pip matches it to the distro's OpenTelemetry version)
 
 # --- Tests only (not needed to run the API) ---
-pytest>=8.3,<9                 # test runner for tests/
+pytest>=9.2,<10                # test runner for tests/ (the same major as Atlas: one root .venv)
 httpx2>=2.0,<3                 # FastAPI's TestClient (Starlette 1.x prefers httpx2; plain httpx only warns)

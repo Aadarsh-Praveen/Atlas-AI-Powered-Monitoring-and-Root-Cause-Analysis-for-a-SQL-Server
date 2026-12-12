@@ -43,7 +43,7 @@ the vendor ETL, and the ReportingDB refreshes (sections 13–17).
 | Backup storage | Azure, `rg-shoplite-prod` | Storage account `stshoplite…` (Standard LRS), private container **`sqlbackups`**, lifecycle rule deleting backups after **14 days**. SQL Server writes to it with a SAS credential (section 14). Defined in `infra/modules/storage.bicep`. |
 | Monitoring collector (Phase 5) | VM, service `shoplite-collector` | Python, runs as `NT AUTHORITY\LocalService`, every minute: SQL Server internals and operations to Log Analytics and ADX, plus a heartbeat (section 21). Code in `C:\atlas\server\collector`; state and buffer in `F:\collector`. Not a SQL Agent job, and not dependent on SQL Server: it keeps reporting when SQL Server is down. |
 | Azure Monitor Agent (Phase 5) | VM, extension `AzureMonitorWindowsAgent` | Performance counters and Windows event logs (including SQL Server's entries in the Application log) to Log Analytics, per the rule `dcr-shoplite-vm` (section 19). |
-| Monitoring in Azure (Phase 5) | Azure, `rg-shoplite-prod` | Workspace `law-shoplite-prod` (created 2026-11-22; 31-day retention, 0.5 GB/day daily cap), Application Insights `appi-shoplite-prod`, endpoint `dce-shoplite-prod`, rules `dcr-shoplite-sql`/`-ops`/`-vm`, action group `ag-shoplite-email`, 19 alert rules, the suppression rule (sections 19–20). Created by hand from `observability/azure-setup.md`. |
+| Monitoring in Azure (Phase 5) | Azure, `rg-shoplite-prod` | Workspace `law-shoplite-prod` (created 2026-11-22; 31-day retention, 0.5 GB/day daily cap), Application Insights `appi-shoplite-prod`, endpoint `dce-shoplite-prod`, rules `dcr-shoplite-sql` (**all 16** collector tables, immutable ID `dcr-a0d6e77b8b9e4cc0bcb8b2daa75a49f8`: `dcr-shoplite-ops` was never created, and one rule is acceptable) and `dcr-shoplite-vm` (the agent), action group `ag-shoplite-email`, 19 alert rules, the suppression rule (sections 19–20). Created by hand from `observability/azure-setup.md`. |
 | History and dashboards (Phase 5) | ADX free cluster; Grafana Cloud (free) | ADX database `shoplite`: the collector's tables for 12 months. Grafana: five dashboards with **one data source** (Azure Monitor), reading Log Analytics directly and ADX **through** it with `adx()` (section 22). Outside Azure's resource group. |
 | Vendor database | Neon (free managed Postgres), **AWS US East 1** (host `ep-calm-pine-…us-east-1…`; not Atlas's store, which is US East **2**, section 23) | "The vendor": an outside supplier network's Postgres, schema `supply`. ShopLite reads it with the read-only `shoplite_reader` login (TLS required); it changes every day through `vendor-day.yml`. Not in Azure, and not ShopLite's to change (section 15). |
 
@@ -74,7 +74,7 @@ Secret **values** are in the owner's password manager, never in Git or in this d
 | Backup SAS (Phase 4) | SQL Server's backups and restores | Stored only inside SQL Server, as the credential named after the container URL. Permissions read, write, create, list (no delete), HTTPS only. Container-scoped. **Expires: 2027-12-11, signed with key 1.** (Regenerated 2026-12-11 after the first token was exposed: key 1 rotated first, then a new SAS, and `01-create-backup-credential.ps1` rerun.) Rotate before it expires (section 10). |
 | `reporting_reader` role | Nobody yet | Read-only on ReportingDB's reports. Grafana's and Atlas's logins join it later. |
 | `shoplite_monitor` (Phase 5) | The collector | Read-only: `VIEW SERVER PERFORMANCE STATE`, `VIEW DATABASE STATE` in SalesDB, ReportingDB, DBA, msdb, `SELECT` on msdb job and backup history and on the four operational tables. No business data, no writes. Password in `C:\atlas\server\collector\.env` (`SQL_PASSWORD`), identical to the value given to `server/collector/sql/001_monitor_login.sql`. |
-| prod-sql-01's managed identity (Phase 5) | The collector, to Log Analytics | System-assigned; **Monitoring Metrics Publisher** on `dcr-shoplite-sql` and `dcr-shoplite-ops` only. No secret anywhere. |
+| prod-sql-01's managed identity (Phase 5) | The collector, to Log Analytics | System-assigned; **Monitoring Metrics Publisher** on `dcr-shoplite-sql` only (the one collector rule). No secret anywhere. |
 | `app-shoplite-collector-adx` app registration (Phase 5) | The collector, to ADX | ADX **ingestor** on `shoplite` (and `shoplite_dev`). Secret in the collector's `.env` (`ADX_APP_SECRET`). **Secret expires: _(fill in)_.** ADX lists it as the raw `aadapp=…` string (normal on the free cluster). |
 | `app-shoplite-grafana` app registration (Phase 5) | Grafana Cloud | ADX **Viewer** on `shoplite` and `shoplite_dev`, **Log Analytics Reader** on `law-shoplite-prod`, **Monitoring Reader** on `prod-sql-01`. **Both** the first two are needed: Log Analytics runs `adx()` as the caller. Secret stored in Grafana's one data source. **Secret expires: _(fill in)_.** |
 | `atlas_reader` (Phase 6) | Atlas's SQL Server tools | Read-only: `shoplite_monitor`'s grants plus `VIEW DEFINITION` on SalesDB and ReportingDB (structure, never rows). Password in the root `.env` locally (`ATLAS_READER_PASSWORD`); identical to the value given to `atlas/sql/001_atlas_reader_login.sql`. Sessions show as program `Atlas/…`. |
@@ -367,8 +367,9 @@ their history.
 
 **Upgrade Ola Hallengren's scripts:** download the new `MaintenanceSolution.sql`, make the same two
 edits (`USE [DBA]`, `@CreateJobs = 'N'`), run it, and note the new version here. All of it can be
-done on the VM in PowerShell (`Invoke-WebRequest` to download, then edit the two lines in the file;
-see `docs/phase-4-maintenance-window.md`, section 5).
+done on the VM in PowerShell: `Invoke-WebRequest https://ola.hallengren.com/scripts/MaintenanceSolution.sql
+-OutFile C:\setup\MaintenanceSolution.sql`, edit the two lines in Notepad (it keeps the encoding), then
+`sqlcmd -S localhost -E -I -b -i C:\setup\MaintenanceSolution.sql` (`server/jobs/README.md`).
 Installed version: **2026-11-29 11:30:33** (installed 2026-12-11).
 
 **Rotate the collector's ADX secret (before it expires; Phase 5):** Entra ID → App registrations →
@@ -839,7 +840,7 @@ Rules are stateful: one email when a problem starts, one ("Resolved") when it en
 | `traffic-shoppers-missing` | 3 | No Playwright shopper requests for 2 hours in business hours | `TRAFFIC_ENABLED`? Actions → Shoppers: runs missing (GitHub's scheduler) or skipped (API unhealthy)? (section 12) |
 | `always-daily-cap` | **1** | Log Analytics hit its daily cap: every other alert is blind | The Usage query (section 19): which table grew, and why |
 
-**Testing the chain end to end:** `observability/test-alert.md` (stop the collector for 10 minutes in
+**Testing the chain end to end:** `observability/alerts/README.md`, "Testing the alert path end to end" (stop the collector for 10 minutes in
 business hours; expect "Fired" then "Resolved"). Recorded result: _(fill in: delay to Fired, to Resolved)_.
 
 ## 21. The collector (Phase 5)
@@ -996,7 +997,7 @@ send-back: the report lists the auditor's objections), **incomplete** (a budget,
 run ended it), **failed**. The report's first lines say which.
 
 **Running an investigation locally** (from the repo root):
-`atlas/.venv/bin/python -m atlas investigate --symptom "..." --minutes 60` (or `--alert alert.json`;
+`.venv/bin/python -m atlas investigate --symptom "..." --minutes 60` (or `--alert alert.json`;
 `--single` for the single investigator), then `... -m atlas show <id>` and `... -m atlas list`. Exit
 codes: 0 completed, 1 unreviewed or incomplete, 2 failure.
 

@@ -2,7 +2,7 @@
 write token and the signed-in person, decisions, "Investigate now" (window, daily cap), and the
 chat's status codes. A fake store; no Postgres, no model.
 
-    atlas/.venv/bin/python -m pytest atlas/tests/test_dashboard_api.py -v     (from the repo root)
+    .venv/bin/python -m pytest atlas/tests/test_dashboard_api.py -v     (from the repo root)
 """
 
 from datetime import datetime, timedelta, timezone

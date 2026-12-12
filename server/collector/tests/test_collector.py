@@ -2,7 +2,7 @@
 
 Run from the repo root, with the collector's virtual environment:
 
-    server/collector/.venv/bin/python -m pytest server/collector/tests -v
+    .venv/bin/python -m pytest server/collector/tests -v
 
 Needs (README.md, "Local"): Phase 4 set up locally (SalesDB, ReportingDB, DBA
 with Ola, the XE session), sql/001_monitor_login.sql applied, and the root

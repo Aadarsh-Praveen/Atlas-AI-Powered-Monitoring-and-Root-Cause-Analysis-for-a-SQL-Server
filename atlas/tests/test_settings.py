@@ -1,7 +1,7 @@
 """Unit tests for atlas/common/settings.py. No .env file is read (load_files=False):
 every test passes its own environment as a dict.
 
-    atlas/.venv/bin/python -m pytest atlas/tests -m "not integration" -v     (from the repo root)
+    .venv/bin/python -m pytest atlas/tests -m "not integration" -v     (from the repo root)
 """
 
 from decimal import Decimal

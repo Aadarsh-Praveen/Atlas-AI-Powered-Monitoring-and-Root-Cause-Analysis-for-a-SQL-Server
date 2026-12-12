@@ -19,7 +19,8 @@ Prerequisites: the Phase 0 containers are healthy, and SalesDB has been built an
    `tools/envconfig.py`): `SHOPLITE_APP_PASSWORD` is its database password (`DB_PASSWORD`),
    `ADMIN_TOKEN` its admin token, and `SQL_TRUST_SERVER_CERTIFICATE=true` trusts the local
    container's certificate. Everything else has a local default (`http://localhost:3000` as the
-   allowed origin). Create `shoplite/api/.env` from its `.env.example` only to override one value.
+   allowed origin). Every setting, with its meaning, is documented in
+   `deploy/.env.production.example` (the VM's template); to change one locally, set it in the root `.env`.
 
 2. Install the requirements:
 
@@ -104,7 +105,7 @@ can be found in `sys.dm_exec_sessions`.
   Application Insights the ranking call is a dependency (`POST /v2/rank` to `ranking-service`).
 - **New packages:** `pip install -r requirements.txt` before starting 1.2.0 (locally too); `deploy.ps1`
   installs them on the VM.
-- **New settings** (`.env.example`, `deploy/.env.production.example`):
+- **New settings** (`deploy/.env.production.example`):
   `APPLICATIONINSIGHTS_CONNECTION_STRING`, `TELEMETRY_SAMPLING_RATIO`, `RANKING_SERVICE_DELAY_MS`,
   `RANKING_SERVICE_ERROR_RATE`. On the VM, **add them to the existing `shoplite\api\.env`** (don't
   replace the file: it holds the production passwords), then deploy with `deploy.ps1 -Version 1.2.0`.
@@ -152,7 +153,6 @@ python -m pytest
 
 ```
 shoplite/api/
-├── .env.example         optional local overrides (production: deploy/.env.production.example)
 ├── requirements.txt
 ├── app/
 │   ├── main.py          creates the app: CORS, middleware, routers

@@ -10,7 +10,7 @@
 // calculated by the API with the same rule checkout charges. The final total
 // is the one checkout returns. This page only displays the API's amounts.
 //
-// Layout from docs/design-reference ("Checkout"): its own slim header and
+// Layout based on the original design mockups ("Checkout"): its own slim header and
 // footer (same .signin-page frame as /signin, so the site-wide ones are
 // hidden), a gold banner, Ship to and Payment panels, and the order summary.
 //
@@ -127,7 +127,7 @@ export default function CheckoutPage() {
   }
 
   // --- Result screen -------------------------------------------------------
-  // The receipt card from docs/design-reference ("Order confirmation"): a
+  // The receipt card from the original design mockups ("Order confirmation"): a
   // gold top with a tick (or a red "!" when the payment was declined), the
   // order number and total, then View order / Keep shopping.
   if (result) {

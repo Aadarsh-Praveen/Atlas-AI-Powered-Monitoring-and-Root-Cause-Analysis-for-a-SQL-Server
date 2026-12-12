@@ -6,6 +6,8 @@
 //     (2 vCPU AMD, 8 GB RAM), time zone UTC, boot diagnostics on
 //   - its disks: the OS disk (C:) and ONE separate, empty data disk for SQL
 //     Server's data and log files plus the application logs
+//   - its system-assigned managed identity (Phase 5): how the collector and the
+//     Azure Monitor Agent sign in, with no secret on the VM
 //
 // The data disk is left raw on purpose: server/vm-setup/
 // 01-prepare-data-disk.ps1 formats it and creates the folders, so the layout
@@ -77,6 +79,14 @@ resource vm 'Microsoft.Compute/virtualMachines@2023-09-01' = {
   name: vmName
   location: location
   tags: tags
+  // Phase 5: the VM's own identity, so code on it gets tokens without a secret. Enabled
+  // first by hand (az vm identity assign, 2026-12-11) and declared here so a redeploy keeps
+  // it: an incremental deployment of a VM without this block could remove it. Its role
+  // (Monitoring Metrics Publisher on dcr-shoplite-sql) is assigned by hand, not here: the
+  // DCR isn't in Bicep. A REBUILT VM gets a new identity, so that role must be assigned again.
+  identity: {
+    type: 'SystemAssigned'
+  }
   properties: {
     hardwareProfile: {
       vmSize: vmSize

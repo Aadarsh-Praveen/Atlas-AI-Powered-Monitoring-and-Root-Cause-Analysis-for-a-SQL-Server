@@ -9,7 +9,7 @@ Needs: Phase 4 set up locally (SalesDB, ReportingDB, DBA with Ola, the XE
 session), the login script applied, and ATLAS_READER_PASSWORD in the root
 .env. Anything not on localhost stops the run. SQL Server unreachable: SKIP.
 
-    atlas/.venv/bin/python -m pytest atlas/tests/test_reader_login.py -v     (from the repo root)
+    .venv/bin/python -m pytest atlas/tests/test_reader_login.py -v     (from the repo root)
 """
 
 import pyodbc

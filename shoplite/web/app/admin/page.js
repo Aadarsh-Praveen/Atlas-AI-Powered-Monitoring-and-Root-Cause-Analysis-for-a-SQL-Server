@@ -6,7 +6,7 @@
 // kept only in this browser tab (sessionStorage), so closing the tab signs
 // the admin out. It's never in the storefront's code or configuration.
 //
-// The sign-in screen is docs/design-reference's "Store admin" page, as-is,
+// The sign-in screen is the original design mockups' "Store admin" page, as-is,
 // built on the same .signin-page styles as /signin (its own slim header and
 // footer; the site-wide ones are hidden while it shows). Once signed in, the
 // admin links render in the normal site layout.

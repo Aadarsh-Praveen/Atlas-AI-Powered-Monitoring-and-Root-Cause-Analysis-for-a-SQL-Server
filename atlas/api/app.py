@@ -19,7 +19,7 @@
 
 It never investigates: alerts and "Investigate now" only queue; atlas-worker runs the queue. The
 only model it calls is the Assistant's (stored data and knowledge only, no live tools).
-Run (from the repo root):  atlas/.venv/bin/uvicorn --factory atlas.api.app:create_app --port 8001
+Run (from the repo root):  .venv/bin/uvicorn --factory atlas.api.app:create_app --port 8001
 
 Status codes matter to Azure Monitor: it retries a webhook on 408, 429, 503 and 504, and
 after failed retries stops calling for 15 minutes. So a store outage answers 503 (retry:

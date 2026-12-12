@@ -5,7 +5,7 @@
 // customer's email becomes that customer. The Phase 3 simulated shoppers use
 // "Sign in as a demo customer".
 //
-// The design is docs/design-reference's ShopLite sign-in page, as-is: its own
+// The design is the original design mockups' ShopLite sign-in page, as-is: its own
 // slim header (brand + "Back to shop"), a two-panel card (workshop photo and
 // tagline, then the form), and a one-line footer. globals.css hides the
 // site-wide header and footer while this page is showing (.signin-page).

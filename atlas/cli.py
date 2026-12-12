@@ -1,11 +1,11 @@
 """Atlas's command line.
 
-    atlas/.venv/bin/python -m atlas investigate --symptom "checkout is slow since 14:20" --minutes 60
-    atlas/.venv/bin/python -m atlas investigate --alert alert.json
-    atlas/.venv/bin/python -m atlas show 12
-    atlas/.venv/bin/python -m atlas list
+    .venv/bin/python -m atlas investigate --symptom "checkout is slow since 14:20" --minutes 60
+    .venv/bin/python -m atlas investigate --alert alert.json
+    .venv/bin/python -m atlas show 12
+    .venv/bin/python -m atlas list
 
-(From the repo root. `alias atlas="atlas/.venv/bin/python -m atlas"` makes it `atlas investigate ...`.)
+(From the repo root. `alias atlas=".venv/bin/python -m atlas"` makes it `atlas investigate ...`.)
 
 investigate: runs the Database Investigator (atlas/agents/investigator.py) with the
 tools reached through Atlas's MCP server, stores every step in the Atlas store

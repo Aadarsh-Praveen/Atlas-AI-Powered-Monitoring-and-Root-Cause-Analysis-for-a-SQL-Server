@@ -5,7 +5,7 @@ tokens: no Postgres, no Entra, no .env.
 Needs the service packages (fastapi, PyJWT[crypto], httpx2 from atlas/requirements.txt);
 skipped until they're installed.
 
-    atlas/.venv/bin/python -m pytest atlas/tests/test_api.py -v     (from the repo root)
+    .venv/bin/python -m pytest atlas/tests/test_api.py -v     (from the repo root)
 """
 
 import time

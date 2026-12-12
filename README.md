@@ -7,9 +7,10 @@ reviews the diagnosis, applies the fix, and Atlas verifies that it worked. The m
 **ShopLite**, a small e-commerce app (Next.js storefront, FastAPI backend, SQL Server 2022) running
 under continuous simulated traffic.
 
-For the full architecture, key decisions, and roadmap, see `docs/00-project-overview.md`. Each phase
-has its own file in `docs/`, and `docs/build-log.md` records every file added. **`docs/` is kept on
-the owner's machine only** (it's in `.gitignore`), so those files aren't on GitHub.
+For the full architecture, key decisions, and roadmap, see
+[docs/00-project-overview.md](docs/00-project-overview.md). The phase files and the build log behind
+it are kept on the owner's machine only (`.gitignore`), so the overview is the one planning document on
+GitHub.
 
 ## Repository layout
 
@@ -18,7 +19,7 @@ the owner's machine only** (it's in `.gitignore`), so those files aren't on GitH
 ├── CLAUDE.md               rules for Claude Code
 ├── docker-compose.yml      local SQL Server and Postgres for development
 ├── .env.example            template for the root .env (secrets stay local)
-├── docs/                   overview, phase files, build log (local only, not in Git)
+├── docs/                   the project overview (phase files and build log stay local)
 ├── infra/                  Bicep templates
 ├── shoplite/
 │   ├── db/                 schema and seed data
@@ -47,8 +48,8 @@ Each folder has a short `README.md` saying what it will hold and in which phase 
 Locally, SQL Server 2022 and Postgres 16 run in Docker. Your Mac is the development environment;
 production (from Phase 2) is an Azure VM.
 
-**Prerequisites:** the tools in Part A of [docs/phase-0-setup.md](docs/phase-0-setup.md): Docker
-Desktop, Python 3.12, and Microsoft ODBC Driver 18 for SQL Server. On Apple Silicon, turn on
+**Prerequisites:** Git, Docker Desktop, Python 3.12, Node.js (storefront and dashboard), and Microsoft
+ODBC Driver 18 for SQL Server (Microsoft's Homebrew tap: `msodbcsql18` and `mssql-tools18`). On Apple Silicon, turn on
 **"Use Rosetta for x86/amd64 emulation"** in Docker Desktop settings, because the SQL Server image
 is built for Intel processors.
 
@@ -131,7 +132,8 @@ will be talking to the wrong server.
 ```bash
 python3.12 -m venv .venv
 source .venv/bin/activate
-pip install -r tools/requirements.txt
+pip install -r requirements-dev.txt          # every local component's packages (one venv)
+playwright install chromium                  # the shoppers' browser (Phase 3)
 python tools/check_local.py
 ```
 

@@ -3,7 +3,7 @@
 This guide takes Atlas from your Mac to Azure: **atlas-api** (a Container App that receives alerts
 and serves the read API) and **atlas-worker** (a scheduled Container Apps Job that drains the
 queue). You run every step; nothing here is automated. Decisions behind it: Phase 7, decisions
-11–20 (`docs/phase-7-agent-team.md`).
+11–22 (the phase's planning notes; the outcome is summarised in `docs/00-project-overview.md`).
 
 ```
   Azure Monitor alert ──secure webhook (Entra token)──▶ ca-atlas-api ──▶ Neon `production` (the queue)
@@ -18,7 +18,8 @@ queue). You run every step; nothing here is automated. Decisions behind it: Phas
 ```
 
 **Steps marked 🔧 change prod-sql-01 itself: do them in a maintenance window, with traffic paused**
-(`docs/phase-4-maintenance-window.md`, steps 1.1–1.3 to pause, 10.1 to resume).
+(`TRAFFIC_ENABLED=false` before, `true` after: runbook section 12, "Pausing traffic"; then
+`cd C:\atlas; git pull --ff-only` on the VM).
 
 ---
 
@@ -104,7 +105,8 @@ Decision 20: the subnet and the NSG rule live in `infra/modules/network.bicep`, 
 
    Anything else listed as **Modify**, **Delete** or **Create** (above all the VM, its disks or the
    SQL VM resource): **stop**, don't deploy, and ask. "Ignore" or "NoChange" lines are fine.
-   `nic-prod-sql-01` in particular must show **no** subnet change: its subnet is built by name
+   The VM `prod-sql-01` must show **no** identity change (its system-assigned identity is declared in
+   `infra/modules/vm.bicep` since Phase 5). `nic-prod-sql-01` in particular must show **no** subnet change: its subnet is built by name
    (`.../subnets/snet-sql`), never by position in the subnet list (which Azure may return in any
    order: `snet-atlas` can appear as `+ 0:` in the VNet's diff, and that's fine). The SQL virtual
    machine resource `prod-sql-01` must not list `serverConfigurationsManagementSettings`,
@@ -259,9 +261,9 @@ environment variables win over the root `.env`, so this run talks to production,
 
 ```bash
 ATLAS_STORE_HOST="$STORE_HOST" ATLAS_STORE_USER="$STORE_USER" ATLAS_STORE_PASSWORD="$STORE_PASSWORD" \
-  atlas/.venv/bin/python -m atlas.common.store.migrate --status
+  .venv/bin/python -m atlas.common.store.migrate --status
 ATLAS_STORE_HOST="$STORE_HOST" ATLAS_STORE_USER="$STORE_USER" ATLAS_STORE_PASSWORD="$STORE_PASSWORD" \
-  atlas/.venv/bin/python -m atlas.common.store.migrate
+  .venv/bin/python -m atlas.common.store.migrate
 ```
 
 Check the host printed by `--status` is the **production** branch before running the second command.
@@ -377,8 +379,8 @@ section 13.
 
 ## 10. 🔧 Open SQL Server to snet-atlas only (maintenance window)
 
-Two changes on prod-sql-01, in a maintenance window with traffic paused (steps 1.1–1.3 of
-`docs/phase-4-maintenance-window.md`). Run the commands in **PowerShell as Administrator** on the VM,
+Two changes on prod-sql-01, in a maintenance window with traffic paused (runbook section 12,
+"Pausing traffic"). Run the commands in **PowerShell as Administrator** on the VM,
 after `cd C:\atlas; git pull --ff-only`.
 
 **10.1 Does SQL Server listen on the network at all?** `infra/modules/sql-vm.bicep` keeps

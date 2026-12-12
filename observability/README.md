@@ -18,7 +18,6 @@ This page is a map. The steps themselves are in the guides it links to.
 | [`adx-grafana-setup.md`](adx-grafana-setup.md) | Guide: the free ADX cluster, the two app registrations, Grafana Cloud and its one data source (ADX through Log Analytics' `adx()`) |
 | [`alerts/`](alerts/) | One file per alert rule (query, threshold, frequency, severity, behaviour outside business hours), plus the action group and the suppression rule. [`alerts/README.md`](alerts/README.md) has the list and the creation order. |
 | [`grafana/`](grafana/) | [`grafana/README.md`](grafana/README.md): the dashboards, importing and reading them. The JSON itself isn't committed: the generator writes it into git-ignored `grafana/local/` (or `grafana/placeholders/`). |
-| [`test-alert.md`](test-alert.md) | The end-to-end alert test: an email must arrive |
 | [`tools/make_table_files.py`](tools/make_table_files.py) | Regenerates `tables/` from `schema.yml` |
 | [`tools/make_dashboards.py`](tools/make_dashboards.py) | **The dashboards' source of truth:** writes import-ready `grafana/local/<name>.json` with your values from the root `.env` (`--placeholders`: `grafana/placeholders/`, no `.env`) |
 
@@ -49,7 +48,7 @@ This follows Part C of the Phase 5 plan.
    then each rule, in the order given there.
 6. **Dashboards** ([`grafana/README.md`](grafana/README.md)): generate them
    (`observability/tools/make_dashboards.py`) and import `grafana/local/`.
-7. **Test alert** ([`test-alert.md`](test-alert.md)).
+7. **Test alert** ([`alerts/README.md`, "Testing the alert path end to end"](alerts/README.md#testing-the-alert-path-end-to-end-phase-5-part-c3-step-4)).
 8. **First game day:** `incidents/README.md`.
 
 Operating it all afterwards (what each alert means, first checks, costs): the production runbook,

@@ -1,0 +1,21 @@
+# requirements-dev.txt: everything for ONE local virtual environment (the root .venv), on the Mac.
+#   python3.12 -m venv .venv
+#   .venv/bin/pip install -r requirements-dev.txt
+#   .venv/bin/playwright install chromium          # the shoppers' browser (a separate download)
+#
+# It only INCLUDES each component's own requirements file, so every pin has one home. Those files
+# stay, because they're installed separately elsewhere: the VM's per-service venvs (API, ETL,
+# collector), the Atlas Docker image and CI, and the traffic workflows on GitHub's runners.
+#
+# Not included: incidents/eval/requirements.txt. The evaluation keeps its own isolated venv
+# (Phase 9 decision 1).
+-r atlas/requirements.txt
+-r shoplite/api/requirements.txt
+-r shoplite/db/requirements.txt
+-r shoplite/traffic/load/requirements.txt
+-r shoplite/traffic/shoppers/requirements.txt
+-r server/etl/requirements.txt
+-r server/collector/requirements.txt
+-r incidents/requirements.txt
+-r vendor/requirements.txt
+-r tools/requirements.txt

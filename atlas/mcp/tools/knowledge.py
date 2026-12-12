@@ -1,6 +1,6 @@
 """Search and read ShopLite's knowledge: the runbook and the data contracts. knowledge/ ONLY.
 
-Atlas's reach is limited to knowledge/ (docs/phase-6-atlas-first-slice.md, A4):
+Atlas's reach is limited to knowledge/ (Phase 6's design, A4):
 it must never see incidents/ (the injector and its answers), the ground truth,
 or anything else in the repo. Enforced here three ways:
   - only files whose REAL path (symlinks resolved) is inside knowledge/;

@@ -1,7 +1,7 @@
 """atlas-worker (Phase 7, A4): runs queued incidents, one at a time.
 
-    atlas/.venv/bin/python -m atlas.api.worker --drain    hosted: a scheduled Container Apps Job
-    atlas/.venv/bin/python -m atlas.api.worker            a long-running loop (local testing)
+    .venv/bin/python -m atlas.api.worker --drain    hosted: a scheduled Container Apps Job
+    .venv/bin/python -m atlas.api.worker            a long-running loop (local testing)
     (from the repo root)
 
 --drain (decision 17, how it runs in Azure): requeue abandoned incidents, investigate until the

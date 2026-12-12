@@ -6,8 +6,8 @@ Two kinds of tests:
     layered settings (the root .env) and connect to LOCAL Docker SQL Server
     or the Neon dev branch. Run them yourself:
 
-      atlas/.venv/bin/python -m pytest atlas/tests -m "not integration"   # unit only
-      atlas/.venv/bin/python -m pytest atlas/tests -m integration -v      # integration only
+      .venv/bin/python -m pytest atlas/tests -m "not integration"   # unit only
+      .venv/bin/python -m pytest atlas/tests -m integration -v      # integration only
 """
 
 

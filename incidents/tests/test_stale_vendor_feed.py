@@ -2,7 +2,7 @@
 VM in production, vendor/activity.py and the local ETL when SQL Server is localhost.
 No database, no .env, nothing executed (input() is answered by the test).
 
-    incidents/.venv/bin/python -m pytest incidents/tests -v      (from the repo root)
+    .venv/bin/python -m pytest incidents/tests -v      (from the repo root)
 """
 
 import sys

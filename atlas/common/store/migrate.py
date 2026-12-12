@@ -1,7 +1,7 @@
 """Apply the Atlas store's migrations (atlas/common/store/migrations/NNN_*.sql).
 
-    atlas/.venv/bin/python -m atlas.common.store.migrate            # apply what's new
-    atlas/.venv/bin/python -m atlas.common.store.migrate --status   # list, change nothing
+    .venv/bin/python -m atlas.common.store.migrate            # apply what's new
+    .venv/bin/python -m atlas.common.store.migrate --status   # list, change nothing
 
 Connects with the ATLAS_STORE_* settings: locally the Neon branch `dev`.
 Each file runs in its own transaction and is recorded in schema_migrations,

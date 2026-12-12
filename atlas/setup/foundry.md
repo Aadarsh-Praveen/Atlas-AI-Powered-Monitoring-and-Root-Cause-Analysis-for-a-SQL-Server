@@ -67,7 +67,7 @@ ATLAS_PRICE_MULTIPLIER=1.0        # 1.1 for a US Data Zone Standard deployment
 Sign in (`az login`, the same account as step 2), then from the repo root:
 
 ```bash
-ATLAS_FOUNDRY_INTEGRATION=1 atlas/.venv/bin/python -m pytest atlas/tests/test_investigator_live.py -k foundry -v -s
+ATLAS_FOUNDRY_INTEGRATION=1 .venv/bin/python -m pytest atlas/tests/test_investigator_live.py -k foundry -v -s
 ```
 
 It makes **one** tiny call (about 40 input and 5 output tokens: a fraction of a cent) and prints the

@@ -1,7 +1,7 @@
 """Unit tests for B4: the model client, the investigation loop, budgets, the diagnosis
 check, the prompt. A scripted model and fake tools: no Foundry, no database, no .env.
 
-    atlas/.venv/bin/python -m pytest atlas/tests -m "not integration" -v     (from the repo root)
+    .venv/bin/python -m pytest atlas/tests -m "not integration" -v     (from the repo root)
 """
 
 from datetime import datetime, timezone

@@ -2,7 +2,7 @@
 
 An incident causes one realistic problem on purpose, for a limited time, then
 puts everything back. The framework makes every incident follow the same
-safety rules (docs/phase-5-monitoring.md, A5):
+safety rules (Phase 5's design, A5):
 
   - start, revert, and a MAXIMUM DURATION after which it reverts itself;
   - a DRY RUN that shows what would happen and changes nothing;

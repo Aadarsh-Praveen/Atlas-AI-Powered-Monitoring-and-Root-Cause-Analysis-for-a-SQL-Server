@@ -1,7 +1,7 @@
 // components/StreamHero.js: the catalog home's banner. Two streams of
 // product photos flow out of a vanishing point and past the headline, in 3D.
 //
-// Visual design from docs/design-reference/stream-hero.html (look only).
+// Visual design based on the original design mockups (the "stream" hero; look only).
 // Everything moving is plain CSS: the paths are precomputed @keyframes
 // (stream-right / stream-left in app/globals.css), so no JavaScript runs per
 // render or per frame, and the server and browser render identical markup.

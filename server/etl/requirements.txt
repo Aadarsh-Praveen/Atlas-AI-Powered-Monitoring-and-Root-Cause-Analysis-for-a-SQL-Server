@@ -1,8 +1,8 @@
-# Packages for the vendor ETL (server/etl/run_etl.py). It has its own virtual
-# environment, server/etl/.venv, so the SQL Agent job on prod-sql-01 runs a
-# known, minimal set of packages:
-#   python -m venv server/etl/.venv
-#   server/etl/.venv/bin/pip install -r server/etl/requirements.txt          (Mac)
+# Packages for the vendor ETL (server/etl/run_etl.py). On prod-sql-01 it has its
+# own virtual environment, server\etl\.venv, so the SQL Agent job runs a known,
+# minimal set of packages; on the Mac, the root .venv (requirements-dev.txt):
+#   .venv/bin/pip install -r requirements-dev.txt                              (Mac)
+#   py -3.12 -m venv server\etl\.venv
 #   server\etl\.venv\Scripts\pip install -r server\etl\requirements.txt     (VM)
 # Ranges match vendor/ and shoplite/db/ so versions agree across the repo.
 

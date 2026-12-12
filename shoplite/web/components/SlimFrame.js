@@ -1,4 +1,4 @@
-// components/SlimFrame.js: the page frame from the design-reference pages
+// components/SlimFrame.js: the page frame from the original design mockups
 // (Checkout, Your orders): a slim dark header with the brand and "Back to
 // shop", the page content, and a one-line footer. Built on the .signin-page
 // styles, so the site-wide header and footer are hidden while it shows.

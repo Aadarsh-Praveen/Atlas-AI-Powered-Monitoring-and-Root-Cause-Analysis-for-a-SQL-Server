@@ -68,9 +68,11 @@ types:
   bool:     {log_analytics: boolean,  adx: bool}
   datetime: {log_analytics: datetime, adx: datetime}
 
-# Log Analytics receives the tables through two data collection rules (DCRs),
-# grouped by kind, each well inside the per-rule limits. The stream for a
-# table is "Custom-<table name>". Created by hand from observability/azure-setup.md.
+# Log Analytics receives the tables through data collection rules (DCRs), in two
+# groups by kind. The groups map to LA_DCR_SQL_IMMUTABLE_ID / LA_DCR_OPS_IMMUTABLE_ID;
+# both may name the same DCR (production: dcr-shoplite-sql holds all 16, within the
+# 20-stream, 20-flow limit). The stream for a table is "Custom-<table name>".
+# Created by hand from observability/azure-setup.md.
 data_collection_rules:
   dcr-shoplite-sql: [CollectorHeartbeat_CL, SqlWaitStats_CL, SqlPerfCounters_CL, SqlSessions_CL,
                      SqlBlocking_CL, SqlXEvents_CL, SqlDatabases_CL, SqlFileIo_CL, SqlTopQueries_CL]

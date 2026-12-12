@@ -7,7 +7,7 @@ diagnose them; Phase 9 scores Atlas against the ground truth.
 
 > **This folder is an answer key.** Each incident's `root_cause`, `correct_fix`, and `expected_signals`
 > are written in `scenarios/`. **Atlas never gets access to `incidents/`**: its knowledge sources are
-> limited to `knowledge/` (docs/phase-5-monitoring.md, A5). The ground truth itself lives in a separate
+> limited to `knowledge/` (Phase 5's design, A5). The ground truth itself lives in a separate
 > storage account no Atlas identity can read.
 
 ## The incidents
@@ -65,9 +65,7 @@ diagnose them; Phase 9 scores Atlas against the ground truth.
 passwords, which must never mix into a production run.
 
 ```bash
-python3 -m venv incidents/.venv
-incidents/.venv/bin/pip install -r incidents/requirements.txt
-# Local: nothing to copy (the root .env). Production vendor copy on the Mac:
+# Packages: the root .venv (requirements-dev.txt). Local: nothing to copy (the root .env). Production vendor copy on the Mac:
 cp incidents/.env.example incidents/.env.prod     # fill in the production values
 python incidents/injector.py --env-file incidents/.env.prod status
 ```
@@ -150,8 +148,8 @@ Three incidents, one at a time, on a weekday afternoon, with the procedure in **
 
 For each, note the start time, when the email arrived, what the dashboards showed, and check that two
 ground-truth files (`-start.json`, `-end.json`) exist in the container. Record it in
-**`game-days.md`** (here, outside `knowledge/`: what was injected when is part of the answer key).
-Atlas's own test runs against injected incidents, and their verdicts, go in **`atlas-test-runs.md`** (here too, for the same reason).
+**`run-log.md`** (here, outside `knowledge/`: what was injected when is part of the answer key), which
+also holds Atlas's own runs against injected incidents and their verdicts.
 
 ## Evaluation (Phase 9)
 

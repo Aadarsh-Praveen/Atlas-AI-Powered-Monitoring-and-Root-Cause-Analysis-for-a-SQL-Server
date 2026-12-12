@@ -6,7 +6,7 @@ test_store_neon.py: it uses an alert rule name unique to this run and deletes it
 rows at the end, whatever happens.
 
     ATLAS_STORE_INTEGRATION=1 ATLAS_STORE_DEV_HOST_HINT=<part of the dev host> \
-        atlas/.venv/bin/python -m pytest atlas/tests/test_queue_neon.py -v
+        .venv/bin/python -m pytest atlas/tests/test_queue_neon.py -v
 """
 
 import os

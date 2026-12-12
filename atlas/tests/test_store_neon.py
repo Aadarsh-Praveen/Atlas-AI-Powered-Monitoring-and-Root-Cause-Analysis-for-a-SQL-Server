@@ -4,7 +4,7 @@ Neon branch `dev`, inside one transaction that's rolled back (nothing stays).
 Runs only when you ask for it, with ATLAS_STORE_INTEGRATION=1, after
 `python -m atlas.common.store.migrate` has created the tables on dev:
 
-    ATLAS_STORE_INTEGRATION=1 atlas/.venv/bin/python -m pytest atlas/tests/test_store_neon.py -v
+    ATLAS_STORE_INTEGRATION=1 .venv/bin/python -m pytest atlas/tests/test_store_neon.py -v
 
 Refuses a host that doesn't look like a Neon dev branch, so it can't touch
 the `production` branch by mistake: set ATLAS_STORE_DEV_HOST_HINT to a piece of

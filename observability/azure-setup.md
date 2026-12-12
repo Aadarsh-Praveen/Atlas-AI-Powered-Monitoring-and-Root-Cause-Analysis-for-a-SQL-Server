@@ -16,7 +16,7 @@ UTC tick `force_start`). Steps 1–4 don't need it.
 
 ```
 prod-sql-01 ─┬─ collector (managed identity) ──▶ dce-shoplite-prod ──▶ dcr-shoplite-sql ─┐
-             │                                                     └─▶ dcr-shoplite-ops ─┤
+             │                                         (production: all 16 tables here)  │
              └─ Azure Monitor Agent ─────────────────────────────────▶ dcr-shoplite-vm ──┤
 ShopLite API (B4) ──▶ appi-shoplite-prod (Application Insights) ─────────────────────────┤
                                                                                           ▼
@@ -29,7 +29,7 @@ ShopLite API (B4) ──▶ appi-shoplite-prod (Application Insights) ───�
 | Application Insights | `appi-shoplite-prod` | The API's requests, latency, errors, SQL calls (B4); stored in the workspace |
 | Data collection endpoint (DCE) | `dce-shoplite-prod` | The URL the collector sends to. The portal's custom-table wizard requires one |
 | Data collection rule (DCR) | `dcr-shoplite-sql` | Receives the collector's 9 SQL internals tables (created by the wizard with the first table) |
-| Data collection rule | `dcr-shoplite-ops` | Receives the collector's 7 operations tables |
+| Data collection rule | `dcr-shoplite-ops` | Receives the collector's 7 operations tables. **Optional:** one DCR for all 16 is acceptable (step 4, "One DCR or two"); production has only `dcr-shoplite-sql` |
 | Data collection rule | `dcr-shoplite-vm` | Tells the Azure Monitor Agent on the VM what to collect: performance counters, Windows event logs |
 | 16 custom tables | `..._CL` | The collector's tables, from `observability/schema.yml` |
 | Managed identity | prod-sql-01's system-assigned identity | How the collector signs in to send data: no secret on the VM |
@@ -117,6 +117,14 @@ The **first** table of each group also creates its DCR; the others are added to 
 | SQL internals | `dcr-shoplite-sql` | `CollectorHeartbeat_CL`, `SqlWaitStats_CL`, `SqlPerfCounters_CL`, `SqlSessions_CL`, `SqlBlocking_CL`, `SqlXEvents_CL`, `SqlDatabases_CL`, `SqlFileIo_CL`, `SqlTopQueries_CL` |
 | Operations | `dcr-shoplite-ops` | `SqlAgentJobRuns_CL`, `SqlBackups_CL`, `OpsEtlRuns_CL`, `OpsRefreshRuns_CL`, `DbaRestoreTests_CL`, `DbaCommandLog_CL`, `VendorFeed_CL` |
 
+**One DCR or two.** Two rules keep the groups apart, but **one DCR for all 16 tables is acceptable**:
+Microsoft's limits are 20 data flows and 20 streams per DCR, and 2 GB and 12,000 requests a minute per
+DCR for the Logs Ingestion API (Azure Monitor service limits, checked 2026-12-11), far above the
+collector's volume. With one DCR, set **both** `LA_DCR_SQL_IMMUTABLE_ID` and `LA_DCR_OPS_IMMUTABLE_ID`
+to its immutable ID: the collector still looks up each table's group in `schema.yml`, and both groups
+then lead to the same rule (it uploads to `Custom-<table>` on that rule either way). **Production uses
+one:** `dcr-shoplite-sql` holds all 16 (2026-12-11; the runbook, section 1, records it).
+
 **For each table** (it takes a couple of minutes each; do them all in one sitting):
 
 1. Workspace `law-shoplite-prod` → **Tables** → **Create** → **New custom log (DCR-based)**.
@@ -138,21 +146,29 @@ The **first** table of each group also creates its DCR; the others are added to 
 Delete the table (Tables → `...` → **Delete**), wait a minute, and create it again with the
 transformation pasted.
 
-**Afterwards, for each of the two DCRs:** Monitor → **Data Collection Rules** → the DCR → **JSON View** →
-copy **`immutableId`** (`dcr-0123abcd...`). They become `LA_DCR_SQL_IMMUTABLE_ID` and
-`LA_DCR_OPS_IMMUTABLE_ID` in the collector's `.env`. In the same JSON, `streamDeclarations` should list
-one `Custom-<table>` per table of the group (9 and 7).
+**Afterwards, for each collector DCR (one or two):** Monitor → **Data Collection Rules** → the DCR →
+**JSON View** → copy **`immutableId`** (`dcr-0123abcd...`). They become `LA_DCR_SQL_IMMUTABLE_ID` and
+`LA_DCR_OPS_IMMUTABLE_ID` in the collector's `.env` (the **same** value in both with one DCR). In the same
+JSON, check two lists: `streamDeclarations` has one `Custom-<table>` per table (9 and 7, or all 16),
+and `dataFlows` sends every one of those streams to its table (`"streams": ["Custom-<table>"]`,
+`"outputStream": "Custom-<table>_CL"`). A declared stream without a data flow isn't documented to
+fail loudly, so check the flows rather than rely on an error.
 
 ## 5. The VM's managed identity, allowed to send
 
 A managed identity is an identity Azure gives the VM itself. Code on the VM gets short-lived tokens for
 it from a local endpoint, so the collector needs **no secret** to send to Log Analytics.
 
-**5a. Turn it on:** Virtual machines → `prod-sql-01` → **Security** → **Identity** → **System assigned** →
-**Status: On** → **Save** → **Yes**. (Step 6 may already have done it: the agent needs it too.)
+**5a. Turn it on.** The identity is **declared in Bicep** (`infra/modules/vm.bicep`:
+`identity: { type: 'SystemAssigned' }`), so a deployment of `infra/main.bicep` turns it on and every later
+deployment keeps it. On a VM deployed before that (production was), turn it on once by hand, then the
+next deployment's what-if shows no identity change (`infra/README.md`, "The VM's managed identity"):
+`az vm identity assign -g rg-shoplite-prod -n prod-sql-01`, or Virtual machines → `prod-sql-01` →
+**Security** → **Identity** → **System assigned** → **Status: On** → **Save** → **Yes**. (Step 6 may already
+have done it: the agent needs it too.)
 
-**5b. Allow it to send, on each collector DCR.** For `dcr-shoplite-sql`, then again for
-`dcr-shoplite-ops`: the DCR → **Access control (IAM)** → **Add** → **Add role assignment** →
+**5b. Allow it to send, on each collector DCR.** For `dcr-shoplite-sql` (and again for
+`dcr-shoplite-ops` if you created it): the DCR → **Access control (IAM)** → **Add** → **Add role assignment** →
 
 | Field | Value |
 |---|---|
@@ -160,8 +176,8 @@ it from a local endpoint, so the collector needs **no secret** to send to Log An
 | Assign access to | Managed identity |
 | Members | Virtual machine → `prod-sql-01` |
 
-**Review + assign.** The role is on the two DCRs only, not the resource group: the VM can send to these
-two rules and do nothing else in Azure. **Role assignments can take up to 30 minutes** to work; until
+**Review + assign.** The role is on the collector's DCR(s) only, not the resource group: the VM can send
+to those rules and do nothing else in Azure. **Role assignments can take up to 30 minutes** to work; until
 then the collector's sends fail with 403 and its records wait in its buffer, which is fine.
 
 ## 6. The Azure Monitor Agent and its rule (`dcr-shoplite-vm`)
@@ -234,7 +250,7 @@ On the VM, fill the collector's `.env` (server/collector/README.md, "On prod-sql
 |---|---|
 | `LA_DCE_ENDPOINT` | step 3 (the DCE's Logs Ingestion URL) |
 | `LA_DCR_SQL_IMMUTABLE_ID` | step 4 (`dcr-shoplite-sql` → JSON View → `immutableId`) |
-| `LA_DCR_OPS_IMMUTABLE_ID` | step 4 (`dcr-shoplite-ops` → JSON View → `immutableId`) |
+| `LA_DCR_OPS_IMMUTABLE_ID` | step 4 (`dcr-shoplite-ops` → JSON View → `immutableId`); with **one** DCR, the same value as above |
 | `MANAGED_IDENTITY_CLIENT_ID` | leave empty (system-assigned identity) |
 
 Then run one cycle by hand (`main.py --once`) and install the service (same README, steps 5–6).
@@ -272,7 +288,7 @@ Run each of the three statements in the last block on its own (select it, **Run*
 |---|---|
 | No `CollectorHeartbeat_CL` rows, collector log says `send failed ... 403` | The role assignment (5b) isn't there, or hasn't propagated yet (up to 30 minutes) |
 | `send failed ... 404`, or "stream" / "InvalidStream" | Wrong DCE URL or immutable ID in `.env`, or that table's stream is missing from its DCR (re-check step 4's JSON View) |
-| A table exists but stays empty | Its rows only come when something happens (blocking, job runs, ...), or the table is in the wrong DCR for the collector (see `data_collection_rules` in `schema.yml`) |
+| A table exists but stays empty | Its rows only come when something happens (blocking, job runs, ...), or (two DCRs) the table is in the other DCR than `schema.yml`'s `data_collection_rules` says, or its stream has no data flow (step 4's JSON View) |
 | No `Heartbeat`/`Perf`/`Event` | The agent extension isn't provisioned yet, or the VM isn't in `dcr-shoplite-vm`'s Resources |
 
 ## 9. Cost settings and checking usage
@@ -303,8 +319,8 @@ runbook (B7).
 - [ ] `appi-shoplite-prod`: workspace-based on `law-shoplite-prod`; connection string saved
 - [ ] `dce-shoplite-prod`: Logs Ingestion URL noted
 - [ ] 16 custom tables, columns and types as in `schema.yml`
-- [ ] `dcr-shoplite-sql` with 9 streams, `dcr-shoplite-ops` with 7; immutable IDs noted
-- [ ] prod-sql-01's system-assigned identity **On**, with **Monitoring Metrics Publisher** on both collector DCRs (and nothing else)
+- [ ] `dcr-shoplite-sql` with 9 streams and `dcr-shoplite-ops` with 7, **or** `dcr-shoplite-sql` with all 16 (production); a data flow per stream; immutable ID(s) noted
+- [ ] prod-sql-01's system-assigned identity **On**, with **Monitoring Metrics Publisher** on the collector's DCR(s) (and nothing else)
 - [ ] `dcr-shoplite-vm` targeting prod-sql-01: 11 performance counters, 3 event log queries; agent extension provisioned
 - [ ] Collector `.env` filled in, service running, heartbeat arriving every minute
 - [ ] `Perf`, `Event`, and agent `Heartbeat` rows arriving

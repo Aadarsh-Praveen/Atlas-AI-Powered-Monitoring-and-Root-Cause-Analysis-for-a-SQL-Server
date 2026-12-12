@@ -2,7 +2,7 @@
 // app/account/page.js: the signed-in customer's order history, newest first.
 // Paged through the URL (/account?page=2), like the catalog.
 //
-// Layout from docs/design-reference ("Your orders"): slim header and footer
+// Layout based on the original design mockups ("Your orders"): slim header and footer
 // (components/SlimFrame.js), a gold banner, status filter buttons, and one
 // card-style row per order with a coloured status badge.
 //

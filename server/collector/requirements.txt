@@ -1,9 +1,9 @@
-# Packages for the monitoring collector (server/collector/). Its own virtual
-# environment, server/collector/.venv, like the ETL's:
-#   python -m venv server/collector/.venv
-#   server/collector/.venv/bin/pip install -r server/collector/requirements.txt          (Mac)
+# Packages for the monitoring collector (server/collector/). On prod-sql-01 it has
+# its own virtual environment, server\collector\.venv, like the ETL's; on the Mac,
+# the root .venv (requirements-dev.txt, which also brings pytest for the tests):
+#   .venv/bin/pip install -r requirements-dev.txt                                          (Mac)
+#   py -3.12 -m venv server\collector\.venv
 #   server\collector\.venv\Scripts\pip install -r server\collector\requirements.txt     (VM)
-# Tests also need pytest (Mac only): pip install "pytest>=8.3,<9"
 
 pyodbc>=5.2,<6                    # SQL Server via ODBC Driver 18
 python-dotenv>=1.0,<2             # reads server/collector/.env

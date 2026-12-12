@@ -67,8 +67,7 @@ docker exec -i -e MP="$SHOPLITE_MONITOR_PASSWORD" shoplite-sql sh -c \
 **2. Virtual environment and settings:**
 
 ```bash
-python3 -m venv server/collector/.venv
-server/collector/.venv/bin/pip install -r server/collector/requirements.txt "pytest>=8.3,<9"
+# Packages: the root .venv (README.md, "Check the connections from Python": requirements-dev.txt).
 # Settings: nothing to copy. The root .env needs SHOPLITE_MONITOR_PASSWORD (and, for the vendor
 # check, SHOPLITE_READER_PASSWORD); the XE path has a local default; destinations stay empty.
 ```
@@ -76,7 +75,7 @@ server/collector/.venv/bin/pip install -r server/collector/requirements.txt "pyt
 **3. One cycle, printed** (sends nothing, saves no watermarks, so you can repeat it):
 
 ```bash
-cd server/collector && .venv/bin/python main.py --print --once && cd -
+.venv/bin/python server/collector/main.py --print --once
 ```
 
 Every table with rows prints its row count and first row.
@@ -88,7 +87,7 @@ compare with, and a new process starts with an empty memory. To see them, let on
 several cycles:
 
 ```bash
-cd server/collector && .venv/bin/python main.py --print && cd -     # Ctrl+C to stop
+.venv/bin/python server/collector/main.py --print     # Ctrl+C to stop
 ```
 
 | Table | First appears |
@@ -104,7 +103,7 @@ watermarks, so each new run starts from the last 24 hours again.)
 **4. Tests:**
 
 ```bash
-server/collector/.venv/bin/python -m pytest server/collector/tests -v
+.venv/bin/python -m pytest server/collector/tests -v
 ```
 
 | Test group | What a failure means |

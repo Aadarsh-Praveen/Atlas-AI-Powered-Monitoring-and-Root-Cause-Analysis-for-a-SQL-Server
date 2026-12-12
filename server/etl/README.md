@@ -84,13 +84,12 @@ Needs: Docker running, vendor-pg set up and seeded (`vendor/README.md`), SalesDB
 **1. Virtual environment and settings**
 
 ```bash
-python3 -m venv server/etl/.venv
-server/etl/.venv/bin/pip install -r server/etl/requirements.txt "pytest>=8.3,<9"
+# Packages: the root .venv (README.md, "Check the connections from Python": requirements-dev.txt).
 # Settings: nothing to copy. The root .env needs SHOPLITE_ETL_PASSWORD and SHOPLITE_READER_PASSWORD;
 # everything else has a local default. (A server/etl/.env is only for overriding one value.)
 ```
 
-(`pytest` only on your Mac; the VM doesn't need it.)
+(On the VM the ETL has its own venv, without pytest: "On prod-sql-01" below.)
 
 **2. SQL scripts**, run with `sqlcmd` inside the SQL Server container (it already knows the `sa`
 password from its own settings). `-b` makes sqlcmd exit non-zero on any error:
@@ -113,7 +112,7 @@ ETL run succeeds; after that it refuses.
 **3. Check the vendor against the contract** (SalesDB untouched):
 
 ```bash
-server/etl/.venv/bin/python server/etl/run_etl.py --check
+.venv/bin/python server/etl/run_etl.py --check
 ```
 
 `Contract 1.0.0 OK (...)` with the row counts. If it says prices are too old, run
@@ -122,8 +121,8 @@ server/etl/.venv/bin/python server/etl/run_etl.py --check
 **4. First real run, then a second one:**
 
 ```bash
-server/etl/.venv/bin/python server/etl/run_etl.py
-server/etl/.venv/bin/python server/etl/run_etl.py
+.venv/bin/python server/etl/run_etl.py
+.venv/bin/python server/etl/run_etl.py
 echo "exit code: $?"
 ```
 
@@ -132,7 +131,7 @@ The first inserts about 10,000 rows; the second inserts, updates, and discontinu
 **5. Tests:**
 
 ```bash
-server/etl/.venv/bin/python -m pytest server/etl/tests -v
+.venv/bin/python -m pytest server/etl/tests -v
 ```
 
 They refuse anything that isn't localhost. Contract and merge tests change nothing (everything happens

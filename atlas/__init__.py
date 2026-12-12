@@ -2,7 +2,7 @@
 
 Run from the repo root (so `atlas` is importable as a package):
 
-    atlas/.venv/bin/python -m atlas ...
+    .venv/bin/python -m atlas ...
 
 Layout (docs/00-project-overview.md):
     common/   settings and the Atlas store

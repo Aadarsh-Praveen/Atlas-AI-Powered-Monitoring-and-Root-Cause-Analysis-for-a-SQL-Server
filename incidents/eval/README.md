@@ -1,7 +1,7 @@
 # incidents/eval: Atlas's evaluation (Phase 9)
 
 Real incidents injected into ShopLite, investigated by Atlas with no hint of the cause, and scored
-**automatically** against the answer keys. It answers four questions (`docs/phase-9-evaluation.md`):
+**automatically** against the answer keys. It answers four questions (Phase 9's design):
 how accurate Atlas is, whether the team beats `--single`, what the diagnostic notes add, and whether
 Atlas invents a cause when nothing is wrong.
 
@@ -28,9 +28,10 @@ incidents/eval/.venv/bin/python -m pytest incidents/eval/tests -q          # no 
 ```
 
 Settings: the root `.env` already has the store (`ATLAS_STORE_*`, the **dev** branch's direct host).
-Anything else that differs goes in `incidents/eval/.env` (template: `.env.example`). The evaluation
-uses three other environments as they are: Atlas's (`atlas/.venv`), the injector's
-(`incidents/.venv`) and the ETL's (`server/etl/.venv`).
+Its own settings are listed, commented out with their defaults, in the root `.env.example`
+("Atlas's evaluation"); set one in the root `.env` only to change it. The evaluation
+starts Atlas, the injector and the local ETL with the root `.venv` (`requirements-dev.txt`); only the
+evaluation itself keeps its own, isolated venv.
 
 Every command below runs from the repo root as `incidents/eval/.venv/bin/python -m incidents.eval …`
 (shortened to `eval …` here).
@@ -119,7 +120,7 @@ addition, for each incident:
 
 - before it: the Atlas memory for production is **off** for the session (`ATLAS_MEMORY=off` on the job), so
   no run learns from another;
-- after it: note the investigation id (the dashboard, or the alert's incident) in `../atlas-test-runs.md`,
+- after it: note the investigation id (the dashboard, or the alert's incident) in `../run-log.md` ("Atlas runs"),
   with the incident and the time.
 
 `eval run` doesn't drive production (the injector and the game-day procedure do); **`eval record`** turns

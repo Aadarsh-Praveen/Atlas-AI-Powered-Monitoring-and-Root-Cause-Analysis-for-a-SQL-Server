@@ -5,7 +5,7 @@
 // The API only returns the signed-in customer's own orders; anyone else's
 // order is a 404, shown here as "not found".
 //
-// Layout from docs/design-reference ("Order details"): a gold banner with the
+// Layout based on the original design mockups ("Order details"): a gold banner with the
 // order number, dates, and a status badge; item and payment panels; and an
 // order summary with the shipping address and Reorder. The site header stays,
 // since its Account and Cart links already do what the design's header does.

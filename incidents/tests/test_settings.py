@@ -3,7 +3,7 @@
 No database, no real .env: Settings.load's layered loader is pointed at
 temporary files written by each test. Run from the repo root:
 
-    incidents/.venv/bin/python -m pytest incidents/tests -v
+    .venv/bin/python -m pytest incidents/tests -v
 """
 
 import sys

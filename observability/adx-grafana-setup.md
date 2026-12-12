@@ -99,7 +99,7 @@ collector's local `.env`, set the ADX values with **`ADX_DATABASE=shoplite_dev`*
 Analytics values empty), then one real cycle (not `--print`):
 
 ```bash
-cd server/collector && .venv/bin/python main.py --once && cd -
+.venv/bin/python server/collector/main.py --once
 ```
 
 The log must show no `adx: send failed` line. Queued ingestion loads data in batches, so wait about 5

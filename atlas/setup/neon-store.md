@@ -50,8 +50,8 @@ the local root `.env`.
 From the repo root, with the settings above:
 
 ```bash
-atlas/.venv/bin/python -m atlas.common.store.migrate --status     # what's pending
-atlas/.venv/bin/python -m atlas.common.store.migrate              # apply
+.venv/bin/python -m atlas.common.store.migrate --status     # what's pending
+.venv/bin/python -m atlas.common.store.migrate              # apply
 ```
 
 Each numbered file in `atlas/common/store/migrations/` runs once, in its own transaction, recorded in
@@ -65,7 +65,7 @@ host for one run of `migrate`, then put the dev values back.
 
 ```bash
 ATLAS_STORE_INTEGRATION=1 ATLAS_STORE_DEV_HOST_HINT=<part of the dev host, e.g. ep-xxxx> \
-  atlas/.venv/bin/python -m pytest atlas/tests/test_store_neon.py -v
+  .venv/bin/python -m pytest atlas/tests/test_store_neon.py -v
 ```
 
 One investigation written and read back inside a transaction that's rolled back: nothing stays. The

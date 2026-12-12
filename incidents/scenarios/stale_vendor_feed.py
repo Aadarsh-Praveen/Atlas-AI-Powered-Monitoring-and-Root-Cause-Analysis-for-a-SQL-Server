@@ -96,8 +96,8 @@ class StaleVendorFeed(Incident):
             def resume_local():
                 print("\n  Locally, from the repo root:\n"
                       "    python vendor/activity.py                                 # one vendor day: fresh prices in vendor-pg\n"
-                      "    server/etl/.venv/bin/python server/etl/run_etl.py         # the local ETL: should succeed again\n"
-                      "  (the first with the root .venv active; vendor/README.md and server/etl/README.md).")
+                      "    .venv/bin/python server/etl/run_etl.py                    # the local ETL: should succeed again\n"
+                      "  (both with the root .venv; vendor/README.md and server/etl/README.md).")
                 input("  Press Enter when both have run: ")
             ctx.do("resume the local vendor: run vendor/activity.py, then the local ETL (by hand)", resume_local)
             return

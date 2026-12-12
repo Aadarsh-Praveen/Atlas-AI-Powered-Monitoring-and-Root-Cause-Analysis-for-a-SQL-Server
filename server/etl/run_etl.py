@@ -6,8 +6,8 @@ least-privilege login shoplite_etl). On prod-sql-01 a SQL Agent job runs it
 on weekdays at about 14:00 UTC, after the vendor's 12:00 update; locally you
 run it by hand:
 
-    server/etl/.venv/bin/python server/etl/run_etl.py            # a real run
-    server/etl/.venv/bin/python server/etl/run_etl.py --check    # validate only
+    .venv/bin/python server/etl/run_etl.py            # a real run
+    .venv/bin/python server/etl/run_etl.py --check    # validate only
 
 Settings come in layers (tools/envconfig.py): real environment variables,
 then server/etl/.env if present, then the repo's root .env. Locally the root

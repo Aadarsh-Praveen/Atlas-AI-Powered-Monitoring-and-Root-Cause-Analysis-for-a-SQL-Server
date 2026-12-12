@@ -1,7 +1,7 @@
 """Unit tests for B3: the KQL tools (recorded outputs), the vendor's safety checks,
 knowledge/ only, and the MCP server itself (in-process). No Azure, no database, no .env.
 
-    atlas/.venv/bin/python -m pytest atlas/tests -m "not integration" -v      (from the repo root)
+    .venv/bin/python -m pytest atlas/tests -m "not integration" -v      (from the repo root)
 """
 
 import json

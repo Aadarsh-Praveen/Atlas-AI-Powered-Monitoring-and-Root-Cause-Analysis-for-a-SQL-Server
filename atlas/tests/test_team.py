@@ -1,7 +1,7 @@
 """Unit tests for Phase 7 B1: the team on the shared engine, with a scripted model (one
 script for every agent, in call order) and fake tools. No Foundry, no database, no .env.
 
-    atlas/.venv/bin/python -m pytest atlas/tests -m "not integration" -v     (from the repo root)
+    .venv/bin/python -m pytest atlas/tests -m "not integration" -v     (from the repo root)
 """
 
 import json

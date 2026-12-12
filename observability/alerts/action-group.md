@@ -23,4 +23,4 @@ details in the same JSON shape. Emails look consistent, and Atlas's webhook (Pha
 
 **Test it now:** the action group → **Test action group** → sample type **Log search alerts** →
 **Test**. The email arrives within a few minutes. (The full end-to-end test alert is in
-`observability/test-alert.md`.)
+`README.md` here, "Testing the alert path end to end".)

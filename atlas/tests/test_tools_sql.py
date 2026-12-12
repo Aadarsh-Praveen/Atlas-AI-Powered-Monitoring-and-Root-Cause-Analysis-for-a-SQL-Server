@@ -7,7 +7,7 @@ root .env's ATLAS_READER_PASSWORD), plus the root .env's SA_PASSWORD for ONE
 test only: it creates real blocking on a scratch table in tempdb (no business
 data touched) to see blocking_chains report it.
 
-    atlas/.venv/bin/python -m pytest atlas/tests/test_tools_sql.py -v      (from the repo root)
+    .venv/bin/python -m pytest atlas/tests/test_tools_sql.py -v      (from the repo root)
 """
 
 import os

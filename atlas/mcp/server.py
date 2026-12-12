@@ -1,6 +1,6 @@
 """Atlas's ONE read-only MCP server: every tool in the registry, over stdio.
 
-    atlas/.venv/bin/python -m atlas.mcp.server            (from the repo root)
+    .venv/bin/python -m atlas.mcp.server            (from the repo root)
 
 Used by the investigator (B4) through an MCP client, and by you from Claude
 Desktop or Claude Code for manual testing (atlas/README.md shows the config).

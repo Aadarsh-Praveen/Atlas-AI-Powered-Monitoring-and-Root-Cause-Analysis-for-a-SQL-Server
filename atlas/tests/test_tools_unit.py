@@ -1,6 +1,6 @@
 """Unit tests for the SQL Server and operations tools: no database, no .env.
 
-    atlas/.venv/bin/python -m pytest atlas/tests -m "not integration" -v     (from the repo root)
+    .venv/bin/python -m pytest atlas/tests -m "not integration" -v     (from the repo root)
 
 What they prove without a server: every tool is well formed; arguments are
 checked (no injection through a database name, no unknown arguments); time

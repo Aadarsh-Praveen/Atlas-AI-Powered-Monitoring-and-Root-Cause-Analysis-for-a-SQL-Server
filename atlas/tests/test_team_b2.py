@@ -1,7 +1,7 @@
 """Unit tests for Phase 7 B2: the auditor, the scribe, incident memory, the capacity forecast,
 and the command line's team default. Scripted model, fake tools: no Foundry, no database.
 
-    atlas/.venv/bin/python -m pytest atlas/tests -m "not integration" -v     (from the repo root)
+    .venv/bin/python -m pytest atlas/tests -m "not integration" -v     (from the repo root)
 """
 
 from datetime import datetime, timedelta, timezone

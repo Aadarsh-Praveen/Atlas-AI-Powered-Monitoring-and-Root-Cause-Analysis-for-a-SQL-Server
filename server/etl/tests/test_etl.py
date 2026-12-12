@@ -2,7 +2,7 @@
 
 Run from the repo root, with the ETL's virtual environment:
 
-    server/etl/.venv/bin/python -m pytest server/etl/tests -v
+    .venv/bin/python -m pytest server/etl/tests -v
 
 Needs (README.md, "Local"): vendor-pg schema and seed, SalesDB with
 server/etl/sql 001 and 002 applied, and the root .env (SHOPLITE_ETL_PASSWORD,

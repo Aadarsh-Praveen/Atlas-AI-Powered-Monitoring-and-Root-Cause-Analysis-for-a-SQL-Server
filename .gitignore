@@ -80,10 +80,12 @@ infra/main.json
 
 # ---------------------------------------------------------------------------
 # Project docs
-# The planning docs, phase files, build log, and design references stay on
-# this machine only (owner's choice); they aren't pushed to GitHub.
+# The phase files, build log, and design references stay on this machine only
+# (owner's choice); only the project overview is published (2026-12-11).
+# "/docs/*", not "/docs/": a re-include (!) can't reach inside an ignored folder.
 # ---------------------------------------------------------------------------
-/docs/
+/docs/*
+!/docs/00-project-overview.md
 
 # ---------------------------------------------------------------------------
 # Grafana dashboards: generated, never committed

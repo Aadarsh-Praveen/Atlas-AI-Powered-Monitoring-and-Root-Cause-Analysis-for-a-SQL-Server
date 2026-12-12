@@ -1,7 +1,7 @@
 """Unit tests for the Atlas store: migrations, data access, cost. No database: a
 fake connection records every statement and its parameters.
 
-    atlas/.venv/bin/python -m pytest atlas/tests -m "not integration" -v     (from the repo root)
+    .venv/bin/python -m pytest atlas/tests -m "not integration" -v     (from the repo root)
 """
 
 from datetime import datetime, timezone

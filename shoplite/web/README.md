@@ -75,10 +75,10 @@ Two things to know:
 
 ## Look and feel
 
-The visual design follows `docs/design-reference/ShopLite` (used for its look only; every product,
-price, and stock level comes from the API): dark header with the gold "S" mark, a 3D "stream" of
+The visual design is based on the original design mockups (static prototypes, not part of this
+repository; the code comments name the mockup each page follows). It's used for its look only; every product, price, and stock level comes from the API: dark header with the gold "S" mark, a 3D "stream" of
 product photos behind the home page headline (`components/StreamHero.js`, design from
-`docs/design-reference/stream-hero.html`; paused for reduced motion, a still collage on narrow
+the mockups' "stream" hero; paused for reduced motion, a still collage on narrow
 phones), aisle pills, photo cards that fade in and lift on hover or keyboard focus, and a cart
 drawer for a quick view. All animation is switched off when the shopper's system asks for reduced
 motion. Fonts are the system font stack (nothing downloaded).

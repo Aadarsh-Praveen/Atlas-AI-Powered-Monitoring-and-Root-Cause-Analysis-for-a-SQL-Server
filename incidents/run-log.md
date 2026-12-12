@@ -1,13 +1,25 @@
-# Atlas test runs
+# Incident run log
 
-One row per Atlas investigation run against a known, injected incident (locally in Phase 6; in
-production from Phase 6 C3), judged by hand against the incident's answer key. **This file is part of
-the answer key** (it says which incident each investigation was about and whether Atlas got it right),
-so it lives here in `incidents/`, which Atlas never reads; production game days are logged in
-`game-days.md` (this folder).
+What was injected when, and how Atlas did against it, by hand. **This file is part of the answer key**
+(it says which incident each run was about), so it lives in `incidents/`, which Atlas never reads.
+Merged on 2026-12-11 from `game-days.md` and `atlas-test-runs.md`.
 
-Every run is recorded, including the failures: a baseline for Phase 9's evaluation, which scores these
-automatically from the ground truth.
+Phase 9's evaluation scores Atlas from its own run records (`eval/runs/`, including production runs
+added with `eval record`); this log is the human record next to them, failures included.
+
+## Game days (production)
+
+One row per incident run in production, with the procedure in `game-day-procedure.md` (this folder).
+
+| Date | Incident | Started (UTC) | Reverted (UTC) | First alert (rule, time) | Detection delay | Dashboards showed it? | Reverted cleanly? | Ground truth files? | Notes |
+|---|---|---|---|---|---|---|---|---|---|
+| _(fill in)_ | | | | | | | | | |
+
+## Atlas runs
+
+One row per Atlas investigation against a known, injected incident (locally from Phase 6; in
+production from Phase 6 C3, and the Phase 9 production subset), judged by hand against the incident's
+answer key.
 
 - **Verdict against the key:** `matched` (root cause and evidence agree with the answer key),
   `partial` (the right area but a wrong or missing link), `wrong`, or `incomplete` (no valid diagnosis;

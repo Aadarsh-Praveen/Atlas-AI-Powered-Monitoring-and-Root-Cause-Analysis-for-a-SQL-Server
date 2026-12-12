@@ -19,7 +19,7 @@ The project owner is building this to **learn**. The division of work is strict:
 |---|---|
 | Claude Code (you) | Writes code for the current phase, one file at a time, and explains it |
 | Project owner | All hands-on setup: cloud resources, installs, configuration, connecting services, deploying, testing |
-| Planning (outside this repo) | Architecture, decisions, and the phase files in `docs/` |
+| Planning (outside this repo) | Architecture, decisions, and the phase files in `docs/` (local only; the overview is published) |
 
 ## Rules
 

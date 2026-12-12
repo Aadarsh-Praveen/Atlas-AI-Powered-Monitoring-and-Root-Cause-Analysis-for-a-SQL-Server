@@ -77,7 +77,8 @@ every 15 min, weekdays 13:00–22:45 UTC: api/worker.py --drain (atlas-worker jo
 
 ## Setup (local)
 
-1. **Packages:** `python3.12 -m venv atlas/.venv && atlas/.venv/bin/pip install -r atlas/requirements.txt`
+1. **Packages:** the root `.venv` (`.venv/bin/pip install -r requirements-dev.txt`, root README). The
+   Docker image installs only `requirements.txt` (this folder).
 2. **The SQL login** on local Docker: the command in `sql/001_atlas_reader_login.sql`'s header, with
    `ATLAS_READER_PASSWORD` in the root `.env`.
 3. **The store:** `setup/neon-store.md` (the `dev` branch, its **direct** host; `migrate`).
@@ -89,7 +90,7 @@ Every setting is in the root `.env.example`, section "Atlas (Phase 6)" (with the
 
 ## Running it
 
-From the repo root (`alias atlas="atlas/.venv/bin/python -m atlas"` saves typing):
+From the repo root (`alias atlas=".venv/bin/python -m atlas"` saves typing):
 
 ```bash
 atlas investigate --symptom "checkout is slow since 14:20" --minutes 60
@@ -117,11 +118,11 @@ To try atlas-api and the worker against the `dev` branch before Azure (packages 
 `requirements.txt`; `ATLAS_WEBHOOK_TOKEN` and `ATLAS_READ_TOKEN` set in the root `.env`):
 
 ```bash
-atlas/.venv/bin/uvicorn --factory atlas.api.app:create_app --port 8001     # 8000 is ShopLite's API locally
+.venv/bin/uvicorn --factory atlas.api.app:create_app --port 8001     # 8000 is ShopLite's API locally
 curl -s localhost:8001/health
 curl -s -X POST localhost:8001/alerts -H "X-Atlas-Webhook-Token: $ATLAS_WEBHOOK_TOKEN" \
      -H "Content-Type: application/json" --data @alert.json                  # {"action":"queued",...}
-atlas/.venv/bin/python -m atlas.api.worker --drain                          # investigates it (costs a team budget)
+.venv/bin/python -m atlas.api.worker --drain                          # investigates it (costs a team budget)
 curl -s -H "Authorization: Bearer $ATLAS_READ_TOKEN" localhost:8001/investigations
 ```
 
@@ -139,7 +140,7 @@ The MCP server works with any MCP client, handy for trying a tool by hand (it re
 {
   "mcpServers": {
     "atlas": {
-      "command": "/ABSOLUTE/PATH/TO/REPO/atlas/.venv/bin/python",
+      "command": "/ABSOLUTE/PATH/TO/REPO/.venv/bin/python",
       "args": ["-m", "atlas.mcp.server"],
       "env": { "PYTHONPATH": "/ABSOLUTE/PATH/TO/REPO" }
     }
@@ -147,7 +148,7 @@ The MCP server works with any MCP client, handy for trying a tool by hand (it re
 }
 ```
 
-**Claude Code:** `claude mcp add atlas --env PYTHONPATH=/ABSOLUTE/PATH/TO/REPO -- /ABSOLUTE/PATH/TO/REPO/atlas/.venv/bin/python -m atlas.mcp.server`
+**Claude Code:** `claude mcp add atlas --env PYTHONPATH=/ABSOLUTE/PATH/TO/REPO -- /ABSOLUTE/PATH/TO/REPO/.venv/bin/python -m atlas.mcp.server`
 (check `claude mcp add --help` for your version's flags).
 
 Every call is audited in `atlas/.audit/mcp-YYYY-MM-DD.jsonl` (tool, arguments, outcome, duration;
@@ -156,8 +157,8 @@ not the output).
 ## Tests
 
 ```bash
-atlas/.venv/bin/python -m pytest atlas/tests -m "not integration" -q     # unit: no network, no database
-atlas/.venv/bin/python -m pytest atlas/tests -m integration -v           # local Docker, vendor-pg, MCP over stdio
+.venv/bin/python -m pytest atlas/tests -m "not integration" -q     # unit: no network, no database
+.venv/bin/python -m pytest atlas/tests -m integration -v           # local Docker, vendor-pg, MCP over stdio
 ```
 
 Opt-in extras: `ATLAS_STORE_INTEGRATION=1` (+ `ATLAS_STORE_DEV_HOST_HINT`) for the Neon dev round-trip

@@ -1,7 +1,7 @@
 """Unit tests for the Assistant (Phase 8, B1): scope, citations, limits (rounds, budget, time),
 failures, and its prompt. A scripted model, fake records and fake tools: no store, no Foundry.
 
-    atlas/.venv/bin/python -m pytest atlas/tests/test_assistant.py -v     (from the repo root)
+    .venv/bin/python -m pytest atlas/tests/test_assistant.py -v     (from the repo root)
 """
 
 from decimal import Decimal

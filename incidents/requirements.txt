@@ -1,7 +1,7 @@
-# Packages for the incident injector (incidents/). Its own virtual environment,
-# incidents/.venv, on the Mac and on the VM:
-#   python -m venv incidents/.venv
-#   incidents/.venv/bin/pip install -r incidents/requirements.txt          (Mac)
+# Packages for the incident injector (incidents/). On the Mac, the root .venv
+# (requirements-dev.txt includes this file); on the VM, its own venv:
+#   .venv/bin/pip install -r requirements-dev.txt                         (Mac)
+#   py -3.12 -m venv incidents\.venv
 #   incidents\.venv\Scripts\pip install -r incidents\requirements.txt     (VM)
 # The ground truth is uploaded with Python's own urllib: no Azure SDK needed.
 

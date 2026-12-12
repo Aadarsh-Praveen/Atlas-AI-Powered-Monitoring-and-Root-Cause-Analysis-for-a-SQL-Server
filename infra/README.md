@@ -218,6 +218,13 @@ differences. Examples:
 - **Your home IP changed** (RDP stops connecting): update `rdpSourceAddressPrefix` and redeploy.
 - **A new shutdown time:** update `shutdownTime` and redeploy.
 
+**The VM's managed identity (Phase 5):** `modules/vm.bicep` declares `identity: { type: 'SystemAssigned' }`,
+matching the identity enabled on 2026-12-11. **Expected what-if:** `prod-sql-01` (the VM) shows **no**
+identity change (NoChange, or only unrelated noise). If it shows `identity.type` changing, or the
+identity being removed, **stop**: the template and the VM disagree. The identity's role (Monitoring
+Metrics Publisher on `dcr-shoplite-sql`) isn't in Bicep; a rebuilt VM gets a new identity, and the role
+must be assigned again (`observability/azure-setup.md`, step 5b).
+
 Some properties can't be changed in place. The image and the disk names are set at creation, and a
 disk can be enlarged but never shrunk. Run `what-if` first whenever you change a template.
 

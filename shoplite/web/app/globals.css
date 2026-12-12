@@ -1,7 +1,7 @@
 /*
   globals.css: ShopLite's look, in one place.
 
-  Visual design follows docs/design-reference/ShopLite (look only; all data
+  Visual design based on the original design mockups (look only; all data
   still comes from the ShopLite API): olive-charcoal header, gold accent,
   off-white paper, soft rounded corners, system fonts with tight headings,
   photo cards that lift on hover, a slide-in cart drawer.
@@ -430,7 +430,7 @@ label { display: block; font-weight: 700; margin-bottom: var(--space-1); }
    Two rails of photo cards fly out of a vanishing point past the headline.
    The section is a size container, so cqw = 1% of the banner's width: the
    whole 3D scene scales with the banner. Visual design from
-   docs/design-reference/stream-hero.html; colours mapped to our tokens. */
+   the original design mockups' "stream" hero; colours mapped to our tokens. */
 .stream-hero {
   container-type: inline-size;
   position: relative;
@@ -990,7 +990,7 @@ label { display: block; font-weight: 700; margin-bottom: var(--space-1); }
   letter-spacing: -0.02em;
 }
 
-/* ---------- Sign-in page (docs/design-reference: ShopLite sign-in) ---------- */
+/* ---------- Sign-in page (original design mockups: ShopLite sign-in) ---------- */
 /* The reference design as-is. The page brings its own header and footer, so
    the site-wide ones are hidden while it shows, and the layout's <main> lets
    it fill the width. The global reduced-motion rule turns off the animation. */
@@ -1127,7 +1127,7 @@ main.container:has(> .signin-page) { width: 100%; padding: 0; min-height: 0; }
   .signin-back { font-size: .82rem; padding: 7px 9px; }
 }
 
-/* Admin sign-in (docs/design-reference: Store admin): the token box with a
+/* Admin sign-in (original design mockups: Store admin): the token box with a
    Show/Hide button inside it. Shares everything else with .signin-page. */
 .token-field { position: relative; }
 .token-field input { padding-inline-end: 82px; }
@@ -1142,7 +1142,7 @@ main.container:has(> .signin-page) { width: 100%; padding: 0; min-height: 0; }
 .token-field .reveal:hover { background: #e5e8db; }
 .demo-token { font: 600 .9em ui-monospace, monospace; overflow-wrap: anywhere; }
 
-/* ---------- Order details (docs/design-reference: Order details) ---------- */
+/* ---------- Order details (original design mockups: Order details) ---------- */
 /* Gold banner, white panels, summary on the right (one column on phones).
    The global reduced-motion rule turns off the panel animation. */
 .order-page {
@@ -1160,7 +1160,7 @@ main.container:has(> .signin-page) { width: 100%; padding: 0; min-height: 0; }
 }
 .order-back:hover { color: var(--order-ink); text-decoration: underline; }
 .order-hero {
-  display: flex; justify-content: space-between; align-items: start; gap: 15px;
+  display: flex; justify-content: space-between; align-items: flex-start; gap: 15px;
   margin: 5px 0 22px;
   padding: 26px clamp(20px, 4vw, 38px);
   border: 1px solid #e8ddab; border-radius: 19px;
@@ -1242,7 +1242,7 @@ main.container:has(> .signin-page) { width: 100%; padding: 0; min-height: 0; }
   .order-item-photo { width: 45px; height: 45px; }
 }
 
-/* ---------- Checkout (docs/design-reference: Checkout) ---------- */
+/* ---------- Checkout (original design mockups: Checkout) ---------- */
 /* Uses the .signin-page frame (slim header/footer). Gold banner, form panels
    on the left, order summary on the right; one column on phones. The global
    reduced-motion rule turns off the panel animations. */
@@ -1351,7 +1351,7 @@ main.container:has(> .signin-page) { width: 100%; padding: 0; min-height: 0; }
   .checkout-item-photo { width: 44px; height: 44px; }
 }
 
-/* ---------- Slim frame + Your orders (docs/design-reference) ---------- */
+/* ---------- Slim frame + Your orders (original design mockups) ---------- */
 .slim-main { padding-block: 32px 52px; }
 .slim-page h1, .slim-page h2, .slim-page p { margin: 0; }
 .orders-hero {
@@ -1412,7 +1412,7 @@ main.container:has(> .signin-page) { width: 100%; padding: 0; min-height: 0; }
   .orders-badge-wrap { text-align: right; }
 }
 
-/* ---------- Order confirmation (docs/design-reference: Order confirmation) ---------- */
+/* ---------- Order confirmation (original design mockups: Order confirmation) ---------- */
 /* The receipt card shown after Place order, centered in the checkout frame. */
 .receipt {
   width: min(100%, 620px); margin: clamp(0px, 4vw, 48px) auto;

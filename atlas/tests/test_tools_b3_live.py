@@ -1,8 +1,8 @@
 """Integration tests for B3: the vendor tools against LOCAL vendor-pg, ADX against
 shoplite_dev (opt-in), and the MCP server as a real stdio subprocess.
 
-    atlas/.venv/bin/python -m pytest atlas/tests/test_tools_b3_live.py -v                         (vendor, MCP)
-    ATLAS_ADX_INTEGRATION=1 atlas/.venv/bin/python -m pytest atlas/tests/test_tools_b3_live.py -v (also ADX)
+    .venv/bin/python -m pytest atlas/tests/test_tools_b3_live.py -v                         (vendor, MCP)
+    ATLAS_ADX_INTEGRATION=1 .venv/bin/python -m pytest atlas/tests/test_tools_b3_live.py -v (also ADX)
 
 Needs: vendor-pg running and seeded, SHOPLITE_READER_PASSWORD (and POSTGRES_DB)
 in the root .env; for ADX, `az login` with Viewer on shoplite_dev and

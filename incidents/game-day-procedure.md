@@ -3,7 +3,7 @@
 How to run a game day: causing problems in production on purpose, one at a time, to check that
 monitoring notices them and that the response works. Moved here from the production runbook
 (formerly its section 18) on 2026-12-04, so that nothing in `knowledge/`, which Atlas reads, refers
-to injected incidents. Results go in `game-days.md`, next to this file.
+to injected incidents. Results go in `run-log.md`, next to this file.
 
 **The rule:** problems are caused on purpose **only** through the incident injector, on a game day,
 never by hand.
@@ -11,7 +11,7 @@ never by hand.
 The incidents, their tooling, and their safety rules: `README.md` (this folder).
 
 **With the Phase 9 production subset:** the same procedure, plus memory off for the session and each
-investigation id noted in `atlas-test-runs.md` (`eval/README.md`, "The production subset").
+investigation id noted in `run-log.md` ("Atlas runs") (`eval/README.md`, "The production subset").
 
 ### Before
 
@@ -36,7 +36,7 @@ investigation id noted in `atlas-test-runs.md` (`eval/README.md`, "The productio
 - [ ] The injector printed "Reverted"; `status` shows nothing left over.
 - [ ] Every alert that fired has **resolved** (stateful alerts send a "Resolved" email).
 - [ ] The ground truth has a `-start.json` and an `-end.json` for it in the ground-truth container.
-- [ ] Record the result in **`game-days.md`** (this folder): a log of what was injected when is part
+- [ ] Record the result in **`run-log.md`** (this folder, "Game days"): a log of what was injected when is part
       of the answer key, so it stays outside `knowledge/`.
 
 ### After a crash or VM shutdown mid-incident

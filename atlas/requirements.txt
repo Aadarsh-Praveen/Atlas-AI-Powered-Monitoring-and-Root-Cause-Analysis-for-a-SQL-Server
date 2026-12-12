@@ -1,6 +1,6 @@
-# Packages for Atlas (atlas/). Its own virtual environment, from the repo root:
-#   python3.12 -m venv atlas/.venv
-#   atlas/.venv/bin/pip install -r atlas/requirements.txt
+# Packages for Atlas (atlas/). Installed by the Docker image (atlas/Dockerfile) and CI
+# (atlas-image.yml) from THIS file; on the Mac, through the root .venv:
+#   .venv/bin/pip install -r requirements-dev.txt
 # Versions checked on PyPI 2026-12-01. Ranges allow minor and fix releases, not
 # a new major version.
 

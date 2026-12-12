@@ -5,7 +5,7 @@ cap, and one chat turn through atlas-api's StoreBackend (a scripted model, no Fo
 Its rows carry a symptom unique to the run and are deleted at the end, whatever happens.
 
     ATLAS_STORE_INTEGRATION=1 ATLAS_STORE_DEV_HOST_HINT=<part of the dev host> \
-        atlas/.venv/bin/python -m pytest atlas/tests/test_dashboard_neon.py -v
+        .venv/bin/python -m pytest atlas/tests/test_dashboard_neon.py -v
 """
 
 import os

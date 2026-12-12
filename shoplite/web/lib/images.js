@@ -87,7 +87,7 @@ const ITEM_PHOTOS = {
   "Wall Hooks": "/images/items/wall-hooks.jpg",
   "Step Ladder": "/images/items/step-ladder.jpg",
   "Workbench": "/images/items/workbench.jpg",
-  // The owner's set from docs/design-reference/ShopLite-hardware-images.
+  // The owner's own set of hardware photos.
   "Primer": "/images/items/primer.png",
   "Paint Roller Kit": "/images/items/paint-roller-kit.png",
   "Angled Brush": "/images/items/angled-brush.png",

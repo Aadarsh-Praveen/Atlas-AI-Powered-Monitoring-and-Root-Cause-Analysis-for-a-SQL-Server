@@ -1,7 +1,7 @@
 """Unit tests for B5: the command line and the Markdown report, with the scripted model
 and fake tools. No Foundry, no database, no .env.
 
-    atlas/.venv/bin/python -m pytest atlas/tests -m "not integration" -v     (from the repo root)
+    .venv/bin/python -m pytest atlas/tests -m "not integration" -v     (from the repo root)
 """
 
 import json

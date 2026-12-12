@@ -1,7 +1,7 @@
 """Unit tests for Phase 7 B3's pure parts: reading an alert, deciding what to do with it,
 the service settings, and the worker loop (fake store, fake team). No database, no model.
 
-    atlas/.venv/bin/python -m pytest atlas/tests -m "not integration" -v     (from the repo root)
+    .venv/bin/python -m pytest atlas/tests -m "not integration" -v     (from the repo root)
 """
 
 import threading
